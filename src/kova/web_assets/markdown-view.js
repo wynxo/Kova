@@ -5,13 +5,26 @@
 (function () {
   // No remote images, embedded content, form controls we did not ask for, SVG or
   // style injection. `sup` carries footnote references, `input` a read-only task
-  // checkbox, `section` the footnote list, and `details`/`summary` the collapsible
-  // blocks a reply may write (#189).
+  // checkbox, `section` the footnote list, `details`/`summary` the collapsible
+  // blocks a reply may write (#189), and `img` a picture Kova drew itself (#421).
   const ALLOWED_TAGS = ['p', 'br', 'strong', 'em', 'del', 'a', 'code', 'pre', 'blockquote',
     'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'table', 'thead', 'tbody',
-    'tr', 'th', 'td', 'sup', 'section', 'input', 'details', 'summary', 'span'];
+    'tr', 'th', 'td', 'sup', 'section', 'input', 'details', 'summary', 'span', 'img'];
   const ALLOWED_ATTR = ['href', 'title', 'class', 'start', 'id', 'type', 'checked', 'disabled',
-    'aria-label', 'aria-hidden', 'open', 'data-kova-file'];
+    'aria-label', 'aria-hidden', 'open', 'data-kova-file', 'src', 'alt'];
+
+  // The only image a reply may show is one Kova saved in its own Images folder.
+  // Any other address would tell another host that the message was opened, so
+  // the tag is dropped before the HTML reaches the DOM: nothing is requested.
+  const PICTURE = /^\/images\/files\/[A-Za-z0-9._-]+\.png$/;
+
+  function pictures(html) {
+    return String(html).replace(/<img\b[^>]*>/gi, (tag) => {
+      const found = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag);
+      const source = found ? (found[1] ?? found[2] ?? found[3] ?? '') : '';
+      return PICTURE.test(source) ? tag : '';
+    });
+  }
 
   // GitHub-flavored callouts (#189): a quote whose first line is `[!NOTE]` and so
   // on becomes a labelled aside. The marker is replaced by a visible label, so the
@@ -419,7 +432,7 @@
       : {text: source, definitions: new Map()};
     const prepared = definitions.size ? replaceReferences(withoutDefinitions, definitions) : {text: withoutDefinitions};
     const html = parser(prepared.text, final).parse(prepared.text, {breaks: true, gfm: true, renderer: codeRenderer()});
-    root.innerHTML = window.DOMPurify.sanitize(html, {
+    root.innerHTML = window.DOMPurify.sanitize(pictures(html), {
       ALLOWED_TAGS,
       ALLOWED_ATTR,
     });
