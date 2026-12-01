@@ -333,6 +333,25 @@ def test_config_docs_cover_every_config_field():
         assert f"`{item.name}`" in docs, item.name
 
 
+def test_config_show_lists_every_settable_setting(home):
+    """`config show` prints every setting, so a `config set` key must appear.
+
+    The [catalog], [images], [voice] and [usage] keys were settable but never
+    listed, in --json or in the table: a value could be saved and then read back
+    only by opening config.toml.
+    """
+    result = invoke("config", "show", "--json")
+    assert result.exit_code == 0, result.output
+    rows = dict(cli._config_rows(json.loads(result.stdout)))
+    for key in cli._CONFIG_FIELDS:
+        assert key in rows, f"config show does not list {key}"
+    human = invoke("config", "show")
+    assert human.exit_code == 0, human.output
+    for key in ("catalog.url", "images.engine", "images.server", "voice.stt", "voice.tts",
+                "voice.language", "voice.max_seconds", "usage.monthly_budget_usd"):
+        assert key in human.output, key
+
+
 def test_config_cli_keys_are_a_subset_of_the_shared_schema():
     for key in cli._CONFIG_FIELDS:
         if "." in key:
