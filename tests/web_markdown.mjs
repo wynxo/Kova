@@ -268,12 +268,35 @@ assert.equal(finishedNotes.querySelectorAll('.fn-ref').length, 1, 'the finished 
 
 // ---- Sanitizer keeps what the renderer needs ------------------------------
 const options = sanitizeOptions.at(-1);
-for (const tag of ['sup', 'section', 'input', 'table', 'details', 'summary']) {
+for (const tag of ['sup', 'section', 'input', 'table', 'details', 'summary', 'img']) {
   assert.ok(options.ALLOWED_TAGS.includes(tag), `the allowlist keeps <${tag}>`);
 }
-for (const attr of ['id', 'href', 'type', 'checked', 'disabled', 'aria-label', 'open']) {
+for (const attr of ['id', 'href', 'type', 'checked', 'disabled', 'aria-label', 'open', 'src', 'alt']) {
   assert.ok(options.ALLOWED_ATTR.includes(attr), `the allowlist keeps ${attr}`);
 }
+
+// ---- A picture shows only when Kova drew it (#421) ------------------------
+// The generate_image tool answers with ![](/images/files/<name>.png) and asks
+// the model to show it unchanged, so that one address must render; every other
+// address would report the opened message to another host or to nowhere.
+const drawn = '/images/files/2026-11-27-120515-a-red-fox-in-mist.png';
+const shown = render(`Here it is:\n\n![a red fox in mist](${drawn})`);
+const picture = shown.querySelector('img');
+assert.ok(picture, 'a picture Kova saved is shown in the reply');
+assert.equal(picture.getAttribute('src'), drawn, 'the picture keeps the address it was given');
+assert.equal(picture.getAttribute('alt'), 'a red fox in mist', 'the description is kept for a reader');
+assert.equal(shown.querySelectorAll('img').length, 1, 'one picture, not two');
+for (const source of ['https://tracker.example/pixel.png', '//cdn.example/pixel.png',
+                      'data:image/png;base64,AAAA', '/files/notes.png',
+                      '/images/files/../../token', '/images/files/fox.svg',
+                      '/images/files/fox.png?download=1', '/images/files/']) {
+  assert.equal(render(`![pixel](${source})`).querySelectorAll('img').length, 0,
+    `${source} is never loaded`);
+}
+// A hand-written tag passes the same rule: the one address is kept and others
+// are dropped, so writing HTML instead of Markdown changes nothing.
+const handWritten = render('<img src="/images/files/2026-11-27-120515-fox.png">\n\n<img src="https://tracker.example/pixel.png">');
+assert.equal(handWritten.querySelectorAll('img').length, 1, 'only the saved picture is kept');
 
 // ---- Callouts and collapsible blocks (#189) -------------------------------
 const callout = render('> [!NOTE]\n> The build is green.');
