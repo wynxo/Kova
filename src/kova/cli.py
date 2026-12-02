@@ -3728,6 +3728,8 @@ def _config_snapshot(cfg) -> dict:
         "compact_threshold": cfg.compact_threshold,
         "files_path": str(cfg.files_path),
         "bind": cfg.bind,
+        "catalog": {"url": _display_url(cfg.catalog_url)},
+        "images": {"engine": cfg.images_engine, "server": _display_url(cfg.images_server)},
         "privacy": {"secrets": cfg.privacy_secrets, "local_only": cfg.privacy_local_only},
         "local": {"idle_unload_minutes": cfg.local_idle_unload_minutes},
         "oauth_host_id": cfg.oauth_host_id,
@@ -3749,6 +3751,13 @@ def _config_snapshot(cfg) -> dict:
             "tone": cfg.persona_tone,
             "configured": cfg.persona_configured,
         },
+        "voice": {
+            "stt": cfg.voice_stt,
+            "tts": cfg.voice_tts,
+            "language": cfg.voice_language,
+            "max_seconds": cfg.voice_max_seconds,
+        },
+        "usage": {"monthly_budget_usd": cfg.usage_monthly_budget_usd},
         "providers": [
             {
                 "id": provider.id,
@@ -3798,6 +3807,8 @@ def _config_rows(snapshot: dict) -> list[tuple[str, str]]:
     memory = snapshot["memory"]
     tui = snapshot["tui"]
     persona = snapshot["persona"]
+    voice = snapshot["voice"]
+    budget = snapshot["usage"]["monthly_budget_usd"]
     rows = [
         ("schema_version", str(snapshot["schema_version"])),
         ("home", snapshot["home"]),
@@ -3806,6 +3817,9 @@ def _config_rows(snapshot: dict) -> list[tuple[str, str]]:
         ("compact_threshold", str(snapshot["compact_threshold"])),
         ("files_path", snapshot["files_path"]),
         ("bind", snapshot["bind"]),
+        ("catalog.url", snapshot["catalog"]["url"] or "(unset)"),
+        ("images.engine", snapshot["images"]["engine"] or "(unset)"),
+        ("images.server", snapshot["images"]["server"] or "(unset)"),
         ("local.idle_unload_minutes", str(snapshot["local"]["idle_unload_minutes"])),
         ("privacy.secrets", snapshot["privacy"]["secrets"]),
         ("privacy.local_only", "on" if snapshot["privacy"]["local_only"] else "off"),
@@ -3825,6 +3839,11 @@ def _config_rows(snapshot: dict) -> list[tuple[str, str]]:
         ("persona.name", persona["name"]),
         ("persona.tone", persona["tone"]),
         ("persona.configured", "yes" if persona["configured"] else "no"),
+        ("voice.stt", voice["stt"]),
+        ("voice.tts", voice["tts"]),
+        ("voice.language", voice["language"] or "(unset)"),
+        ("voice.max_seconds", str(voice["max_seconds"])),
+        ("usage.monthly_budget_usd", f'{budget:g}' if budget else "(unset)"),
     ]
     if snapshot["models"]:
         for index, model in enumerate(snapshot["models"]):
