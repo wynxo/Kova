@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from kova import image_gen, plugins
+from kova import egress, image_gen, plugins
 from kova.config import Config
 from kova.pairing import require_capability
 from kova.tools import Tool, ToolError
@@ -124,6 +124,10 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
 
     @router.post("/images/models/{model_id}/install", dependencies=write)
     async def install(model_id: str, force: bool = False):
+        # A model and the engine are downloads from the internet: Local only
+        # refuses them here, before the stream starts, as /local-models/install
+        # does (see kova.egress).
+        egress.check_external_process()
         if operation.locked():
             raise HTTPException(409, "An image model is already downloading. Wait for it to finish.")
         try:
@@ -152,13 +156,16 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
                                 yield frame(pending.result())
                             except StopAsyncIteration:
                                 break
-                    except image_gen.ImageGenError as exc:
+                    except (image_gen.ImageGenError, egress.LocalOnlyError) as exc:
+                        # Local only can be switched on while a download runs;
+                        # the stream is already open, so say why it stopped.
                         yield frame({"type": "error", "message": str(exc)})
                         return
                     finally:
                         if pending is not None and not pending.done():
                             pending.cancel()
-                            with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration, image_gen.ImageGenError):
+                            with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration,
+                                                     image_gen.ImageGenError, egress.LocalOnlyError):
                                 await pending
                         await iterator.aclose()
 

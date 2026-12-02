@@ -307,6 +307,17 @@ def test_local_only_rejects_download_api_before_streaming(cfg):
             assert 'Local only' in response.json()['detail']
 
 
+def test_local_only_rejects_image_model_downloads_before_streaming(cfg):
+    # An image model and its engine come from the internet like a local model
+    # does: the refusal is the plain 409, never a stream that dies partway.
+    cfg.privacy_local_only = True
+    headers = {'Authorization': f'Bearer {ensure_token(cfg.home)}'}
+    with TestClient(create_app(cfg, transport=FakeModel([]).transport)) as client:
+        response = client.post('/images/models/sd15/install', headers=headers)
+        assert response.status_code == 409
+        assert 'Local only' in response.json()['detail']
+
+
 def test_local_only_rejects_self_update_before_external_installer(cfg, monkeypatch):
     from kova import cli, lifecycle
     from typer.testing import CliRunner
