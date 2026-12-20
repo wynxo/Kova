@@ -166,6 +166,27 @@ const KovaToolCards = (() => {
       }
       body.append(more);
     }
+    function fileEvent(event) {
+      const tool = tools.find(item => event.id && item.id === event.id);
+      if (!tool) return;
+      if (!tool.fileState) {
+        tool.fileState = node('span', 'tool-card-file-state');
+        tool.title.append(tool.fileState);
+      }
+      const path = String(event.path || 'file');
+      if (event.phase === 'applying') {
+        tool.fileState.textContent = `Writing ${path}…`;
+      } else if (event.phase === 'applied') {
+        tool.fileState.textContent = `Saved ${path}`;
+        if (event.file_change && !tool.fileDiff) {
+          const details = KovaDiff.file(event.file_change);
+          tool.fileDiff = {path: event.file_change.path, details};
+          tool.body.append(details);
+        }
+      } else if (event.phase === 'failed') {
+        tool.fileState.textContent = `Write failed: ${path}`;
+      }
+    }
     function result(event) {
       const tool = tools.find(item => item.end === null && (event.id && item.id ? event.id === item.id : (!event.name || item.name === event.name)));
       if (!tool) return;
@@ -176,7 +197,7 @@ const KovaToolCards = (() => {
       tool.time.textContent = duration(saved ? null : tool.end - tool.start);
       const output = String(event.output ?? event.summary ?? '');
       if (output) addOutput(tool.body, output, tool.name);
-      if (event.file_change) {
+      if (event.file_change && !tool.fileDiff) {
         const details = KovaDiff.file(event.file_change);
         tool.fileDiff = {path: event.file_change.path, details};
         tool.body.append(details);
@@ -215,7 +236,7 @@ const KovaToolCards = (() => {
       // A turn that ends folds its tools away, unless the reader opened them.
       if (!touched) show(false);
     }
-    return {node: card, add, result, enableFileReview, finish};
+    return {node: card, add, result, fileEvent, enableFileReview, finish};
   }
   return {create, duration};
 })();
