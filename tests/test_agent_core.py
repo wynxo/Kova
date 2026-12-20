@@ -201,6 +201,20 @@ async def test_command_output_exit_timeout_and_stdin(tmp_path):
     assert not result['ok'] and 'timed out' in result['error']
 
 
+async def test_command_streams_utf8_chunks_without_changing_final_output(tmp_path):
+    chunks = []
+
+    async def receive(chunk):
+        chunks.append(chunk)
+
+    result = await run_command(
+        python_command("import os,time; os.write(1, b'first \\xe2'); time.sleep(.05); os.write(1, b'\\x82\\xac second')"),
+        tmp_path, on_output=receive)
+    assert result['ok']
+    assert ''.join(chunks) == 'first € second'
+    assert 'first' in result['output'] and 'second' in result['output']
+
+
 @pytest.mark.parametrize('timeout', [0, -1, 301, True, float('nan')])
 async def test_command_invalid_timeout(tmp_path, timeout):
     with pytest.raises(ValueError):
