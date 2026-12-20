@@ -593,10 +593,27 @@ def _save(cfg: Config, data: bytes, meta: dict) -> dict:
     while (folder / name).exists():
         counter += 1
         name = f"{stem}-{counter}.png"
-    temporary = folder / f".{secrets.token_hex(6)}.part"
-    temporary.write_bytes(data)
-    os.replace(temporary, folder / name)
-    (folder / (name[:-4] + ".json")).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    token = secrets.token_hex(8)
+    temporary = folder / f".{token}.png.part"
+    metadata_temporary = folder / f".{token}.json.part"
+    picture = folder / name
+    sidecar = folder / (name[:-4] + ".json")
+    try:
+        with temporary.open("xb") as handle:
+            handle.write(data)
+        with metadata_temporary.open("x", encoding="utf-8") as handle:
+            json.dump(meta, handle, indent=2)
+        os.replace(temporary, picture)
+        try:
+            os.replace(metadata_temporary, sidecar)
+        except OSError:
+            picture.unlink(missing_ok=True)
+            raise
+    except OSError:
+        raise ImageGenError("The picture could not be saved. Check the available disk space and try again.") from None
+    finally:
+        temporary.unlink(missing_ok=True)
+        metadata_temporary.unlink(missing_ok=True)
     return {**meta, "name": name}
 
 
