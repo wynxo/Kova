@@ -16,8 +16,10 @@ from kova.tools.commands import run_command
 
 
 def test_abi_and_availability_agree():
-    supported = sandbox.abi_version() > 0 and sandbox.platform.machine().lower() in sandbox._NETWORK_SYSCALLS
-    assert sandbox.available() is supported
+    abi_available = sandbox.abi_version() > 0
+    strict_available = abi_available and sandbox.platform.machine().lower() in sandbox._NETWORK_SYSCALLS
+    assert sandbox.available() is abi_available
+    assert sandbox.available(strict=True) is strict_available
 
 
 def test_env_can_disable_the_sandbox(monkeypatch):
@@ -32,7 +34,7 @@ def test_env_can_disable_the_sandbox(monkeypatch):
 
 
 def test_wrap_points_at_this_interpreter(monkeypatch):
-    monkeypatch.setattr(sandbox, "available", lambda: True)
+    monkeypatch.setattr(sandbox, "available", lambda **kwargs: True)
     wrapped = sandbox.wrap(["bash", "-c", "true"], Path("/tmp"))
     assert wrapped[:2] == [sandbox.sys.executable, "-m"]
     assert wrapped[-3:] == ["bash", "-c", "true"]
@@ -65,14 +67,14 @@ async def test_sandbox_confines_writes_to_the_working_folder(tmp_path):
 
 
 async def test_sandbox_cannot_read_outside_the_working_folder(tmp_path):
-    if not sandbox.available():
-        pytest.skip("Required Linux confinement is not available")
+    if not sandbox.available(strict=True):
+        pytest.skip("Required strict Linux confinement is not available")
     work = tmp_path / "work"
     work.mkdir()
     private = Path.home() / f".kova-sandbox-read-{uuid.uuid4().hex}"
     private.write_text("private-kova-secret")
     try:
-        result = await run_command(f"cat {private}", work, sandboxed=True)
+        result = await run_command(f"cat {private}", work, sandboxed=True, strict_sandbox=True)
         assert not result["ok"]
         assert "private-kova-secret" not in result["output"]
     finally:
@@ -93,7 +95,7 @@ async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
     try:
         tcp = await run_command(
             f"{shlex.quote(sys.executable)} -c \"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=1)\"",
-            work, sandboxed=True,
+            work, sandboxed=True, strict_sandbox=True,
         )
         udp = await run_command(
             f"{shlex.quote(sys.executable)} -c \"import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', 9))\"",
@@ -107,7 +109,7 @@ async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
 
 async def test_unavailable_sandbox_refuses_to_run(tmp_path, monkeypatch):
     marker = tmp_path / "should-not-exist"
-    monkeypatch.setattr(sandbox, "available", lambda: False)
+    monkeypatch.setattr(sandbox, "available", lambda **kwargs: False)
     result = await run_command(f"touch {marker}", tmp_path, sandboxed=True)
     assert result["ok"] is False and result["sandboxed"] is False
     assert "sandbox" in result["error"].lower()
