@@ -71,7 +71,7 @@ body.settings-open { overflow: hidden; }
   background: var(--bg-surface);
   color: var(--fg-muted);
 }
-.settings-search:focus-within { border-color: var(--fg-muted); }
+.settings-search:has(input:focus-visible) { border-color: var(--accent-default); }
 .settings-search input {
   flex: 1;
   min-width: 0;
