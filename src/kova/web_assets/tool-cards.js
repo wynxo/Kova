@@ -172,7 +172,17 @@ const KovaToolCards = (() => {
         tool.argsNode = node('pre', 'tool-card-input', args);
         tool.body.append(tool.argsNode);
       }
-      if (tool.hintNode) tool.hintNode.textContent = event.hint || '';
+      if (event.hint) {
+        if (tool.hintNode) tool.hintNode.textContent = event.hint;
+        else {
+          tool.hintNode = node('span', 'tool-card-hint', event.hint);
+          tool.title.insertBefore(tool.hintNode, tool.statusNode);
+        }
+      } else {
+        // A preview-only hint must not leave an empty flex item after completion.
+        tool.hintNode?.remove();
+        tool.hintNode = null;
+      }
       tool.draftLabel?.remove();
       tool.draftLabel = null;
       tool.step.classList.toggle('draft', false);
