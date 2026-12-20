@@ -37,6 +37,7 @@ access. A server with ``sandbox = true`` runs under the Landlock sandbox
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import os
 import re
@@ -109,6 +110,25 @@ def tool_name(server: str, tool: str) -> str:
     """The Kova name of a server's tool: ``server__tool``, made function-name safe."""
     return f"{server}{SEPARATOR}{_UNSAFE.sub('_', tool)}"[:MAX_TOOL_NAME]
 
+
+
+def _tool_name_map(server: str, raw_tools: list[dict]) -> dict[str, str]:
+    """Assign stable unique names when sanitization or truncation collides."""
+    bases: dict[str, list[str]] = {}
+    for raw in raw_tools:
+        original = raw.get("name")
+        if isinstance(original, str):
+            bases.setdefault(tool_name(server, original), []).append(original)
+    names: dict[str, str] = {}
+    for base, originals in bases.items():
+        unique = list(dict.fromkeys(originals))
+        if len(unique) == 1:
+            names[unique[0]] = base
+            continue
+        for original in unique:
+            suffix = hashlib.sha256(original.encode("utf-8")).hexdigest()[:10]
+            names[original] = f"{base[:MAX_TOOL_NAME - 12]}__{suffix}"
+    return names
 
 def _connection_key(server: McpServer) -> tuple:
     """The fields that need a reconnect when they change (not on/off switches)."""
@@ -703,7 +723,7 @@ class McpManager:
             raise ToolError(f"MCP server {name!r} is not connected")
         return client
 
-    def _tool(self, server: McpServer, raw: dict) -> Tool:
+    def _tool(self, server: McpServer, raw: dict, exposed_name: str | None = None) -> Tool:
         original = raw["name"]
         description = str(raw.get("description") or raw.get("title") or original).strip()
         description = f"[{server.name} MCP] {description}"[:MAX_DESCRIPTION]
@@ -714,7 +734,7 @@ class McpManager:
             except McpError as exc:
                 raise ToolError(str(exc)) from None
 
-        return Tool(tool_name(server.name, original), description, _schema(raw), run, external=True)
+        return Tool(exposed_name or tool_name(server.name, original), description, _schema(raw), run, external=True)
 
     def tools(self) -> list[Tool]:
         """The enabled tools of every connected server, ``server__tool`` named."""
@@ -724,12 +744,14 @@ class McpManager:
             for server in self._servers:
                 if not server.enabled or server.name not in self._clients:
                     continue
-                for raw in self._tools.get(server.name, []):
-                    name = tool_name(server.name, raw["name"])
+                raw_tools = self._tools.get(server.name, [])
+                names = _tool_name_map(server.name, raw_tools)
+                for raw in raw_tools:
+                    name = names.get(raw["name"], tool_name(server.name, raw["name"]))
                     if raw["name"] in server.disabled_tools or name in seen:
                         continue
                     seen.add(name)
-                    tools.append(self._tool(server, raw))
+                    tools.append(self._tool(server, raw, name))
         return tools
 
     def status(self) -> list[dict]:
@@ -741,6 +763,7 @@ class McpManager:
                 state = ("off" if not server.enabled else "connected" if connected
                          else "error" if server.name in self._errors else "connecting")
                 client = self._clients.get(server.name)
+                names = _tool_name_map(server.name, self._tools.get(server.name, []))
                 rows.append({
                     "name": server.name,
                     "transport": server.transport,
@@ -753,7 +776,7 @@ class McpManager:
                     "server_info": client.info if client else {},
                     "tools": [{
                         "name": raw["name"],
-                        "kova_name": tool_name(server.name, raw["name"]),
+                        "kova_name": names.get(raw["name"], tool_name(server.name, raw["name"])),
                         "description": str(raw.get("description") or "")[:300],
                         "enabled": raw["name"] not in server.disabled_tools,
                     } for raw in self._tools.get(server.name, [])],
