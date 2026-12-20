@@ -266,7 +266,7 @@ def apply(root: Path, *, strict: bool = False) -> None:
 def wrap(argv: list[str], root: Path, status_fd: int | None = None, *,
          strict: bool = False) -> list[str] | None:
     """Build the wrapper command for the requested sandbox policy."""
-    if not available(strict=strict):
+    if not available(strict=strict, root=root):
         return None
     status = ["--status-fd", str(status_fd)] if status_fd is not None else []
     mode = ["--strict"] if strict else []
