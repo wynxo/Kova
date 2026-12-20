@@ -142,6 +142,8 @@ async def stream_native(client, url, payload, adapter, reasoning_by_call=None):
                 index = event.get('index', 0)
                 block = event.get('content_block') or {}
                 delta = event.get('delta') or {}
+                if kind == 'message_delta' and delta.get('stop_reason') == 'max_tokens':
+                    raise ModelError('Anthropic stopped the response at its output-token limit. Increase the output limit or continue the response.')
                 if kind == 'content_block_start' and block.get('type') == 'tool_use':
                     calls[index] = {'id': block['id'], 'name': block['name'], 'arguments': '', '_input': block.get('input', {})}
                 if kind == 'content_block_start' and block.get('type') in ('thinking', 'redacted_thinking'):
