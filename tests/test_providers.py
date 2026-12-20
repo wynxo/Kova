@@ -97,7 +97,7 @@ async def test_anthropic_max_tokens_stop_is_not_reported_as_complete():
             {'type': 'message_delta', 'delta': {'stop_reason': 'max_tokens', 'stop_sequence': None}},
             {'type': 'message_stop'},
         ]
-        return httpx.Response(200, text=''.join('data: ' + json.dumps(e) + '\\n\\n' for e in events))
+        return httpx.Response(200, text=''.join('data: ' + json.dumps(e) + '\n\n' for e in events))
 
     with pytest.raises(ModelError, match='output-token limit'):
         _ = [event async for event in ModelClient(entry, transport=httpx.MockTransport(handle)).stream(
