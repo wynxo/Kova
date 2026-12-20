@@ -107,6 +107,32 @@ async def test_explicit_completion_accepts_done_or_finish_reason(entry, terminal
     assert events[-1].type == "done"
 
 
+async def test_content_filter_finish_reason_is_not_successful_completion(entry):
+    wire = (
+        'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial answer"}, "finish_reason": None}]}) + '\n\n'
+        + 'data: ' + json.dumps({"choices": [{"delta": {}, "finish_reason": "content_filter"}]}) + '\n\n'
+    )
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text=wire))
+    events = []
+    with pytest.raises(ModelError, match="content filter"):
+        async for event in ModelClient(entry, transport).stream([]):
+            events.append(event)
+    assert not any(event.type == "done" for event in events)
+
+
+async def test_length_finish_reason_is_not_successful_completion(entry):
+    wire = (
+        'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial"}, "finish_reason": None}]}) + '\n\n'
+        + 'data: ' + json.dumps({"choices": [{"delta": {}, "finish_reason": "length"}]}) + '\n\n'
+    )
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text=wire))
+    events = []
+    with pytest.raises(ModelError, match="output-token limit"):
+        async for event in ModelClient(entry, transport).stream([]):
+            events.append(event)
+    assert not any(event.type in {"tool_call", "done"} for event in events)
+
+
 async def test_fixed_destination_refuses_to_send_after_managed_endpoint_changes(entry, monkeypatch, tmp_path):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
