@@ -113,3 +113,12 @@
 }
 [data-motion="reduced"] .tool-card-mark.running { animation: none; opacity: .8; }
 [data-motion="reduced"] .tool-card-chevron { transition: none; }
+
+/* Incomplete model tool-call arguments are visible, but explicitly not executable. */
+.tool-card-step.draft .tool-card-name { color: var(--fg-muted); }
+.tool-card-draft-label {
+  flex: none;
+  color: var(--fg-faint);
+  font-size: var(--type-size-label);
+  font-style: italic;
+}
