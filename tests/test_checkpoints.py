@@ -329,3 +329,27 @@ def test_file_session_preview_skips_binary_and_oversized_files(tmp_path):
     large.write_bytes(b"x" * 200_001)
     prepared = files.prepare("write_file", {"path": "large.txt"})
     assert files.preview("write_file", {"path": "large.txt", "content": "text"}, prepared) is None
+
+
+
+def test_file_edit_stream_orders_preview_apply_and_final_diff(server):
+    client, cfg, app, project = server
+    chat = client.create_chat(cwd=str(project), permission="auto")
+    target = project / "notes.txt"
+    original = target.read_text(encoding="utf-8")
+    events = stream(client, app, chat["id"], "change the notes", [
+        tool("edit_file", {"path": "notes.txt", "old_text": "one", "new_text": "ONE"}),
+        text("Done"),
+    ])
+
+    staged = next(i for i, event in enumerate(events) if event["type"] == "file_edit_staged")
+    applying = next(i for i, event in enumerate(events) if event["type"] == "file_edit_started")
+    completed = next(i for i, event in enumerate(events) if event["type"] == "file_edit_completed")
+    result = next(i for i, event in enumerate(events) if event["type"] == "tool_result")
+    assert staged < applying < completed < result
+    assert "-one" in events[staged]["diff"] and "+ONE" in events[staged]["diff"]
+    assert events[staged]["phase"] == "staged"
+    assert events[applying]["phase"] == "applying"
+    assert events[completed]["phase"] == "applied"
+    assert events[completed]["file_change"]["path"] == "notes.txt"
+    assert target.read_text(encoding="utf-8") != original
