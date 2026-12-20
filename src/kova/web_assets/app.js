@@ -1742,7 +1742,7 @@
     return {
       accept(event) {
         const kind = event.type;
-        if (!authorResolved && (event.author || ['reasoning', 'text', 'tool_call_delta', 'tool_call', 'done'].includes(kind))) {
+        if (!authorResolved && (event.author || ['reasoning', 'text', 'tool_call', 'done'].includes(kind))) {
           authorResolved = true;
           bots?.labelReply(body.parentNode.querySelector('.message-label'), event.author, event.author_name, state.persona.name);
         }
