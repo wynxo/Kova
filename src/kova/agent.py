@@ -1203,7 +1203,14 @@ class Agent:
                                'summary': warning[:200], 'output': warning}
                     else:
                         stored(chat_id, 'tool', result, tool_call_id=call['id'])
-                        event = {'type': 'tool_result', 'id': call['id'], 'name': name, 'ok': ok, 'summary': result[:200], 'output': full_output}
+                        display_output = full_output
+                        if name == 'run_command':
+                            try:
+                                display_output = json.loads(full_output).get('output', full_output)
+                            except (TypeError, ValueError, AttributeError):
+                                pass
+                        event = {'type': 'tool_result', 'id': call['id'], 'name': name, 'ok': ok,
+                                 'summary': result[:200], 'output': display_output}
                         if ok and tracker is not None and name in {'write_file', 'edit_file'}:
                             # A presentation failure must never fail a successful write.
                             try:
