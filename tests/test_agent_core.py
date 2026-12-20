@@ -288,10 +288,10 @@ def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sand
         result_index = next(i for i, event in enumerate(events) if event['type'] == 'tool_result')
         assert saw_live_output and chunks
         assert all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
-        assert ''.join(event['chunk'] for event in chunks) == 'first\\nsecond\\n'
+        assert ''.join(event['chunk'] for event in chunks) == 'first\nsecond\n'
         assert all(event['stream'] == 'combined' for event in chunks)
         assert events[result_index]['ok']
-        assert events[result_index]['output'] == 'first\\nsecond\\n'
+        assert events[result_index]['output'] == 'first\nsecond\n'
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
