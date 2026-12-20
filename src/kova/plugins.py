@@ -610,11 +610,39 @@ def update(name: str, home: Path | None = None, *,
                 "refusing to replace it.")
         if confirm is not None and not confirm(updated):
             return None
-        shutil.rmtree(target)
-        _copy_tree(manifest_dir, target)
-        _write_state(target, enabled=enabled, source=source, version=updated.version)
-        _sync_rules(home, name, plugin_rules(updated) if enabled else [])
-        return parse_manifest(target)
+        # Stage and validate before touching the installed plugin. Keep the
+        # staging directory beside the target so both swaps stay on one filesystem.
+        parent = plugins_dir(home)
+        staging_root = Path(tempfile.mkdtemp(prefix=f".{name}-stage-", dir=parent))
+        staged = staging_root / "plugin"
+        backup = staging_root / "previous"
+        replaced = False
+        try:
+            _copy_tree(manifest_dir, staged)
+            _write_state(staged, enabled=enabled, source=source, version=updated.version)
+            parse_manifest(staged)
+            os.replace(target, backup)
+            try:
+                os.replace(staged, target)
+                replaced = True
+            except Exception:
+                os.replace(backup, target)
+                raise
+            try:
+                _sync_rules(home, name, plugin_rules(updated) if enabled else [])
+            except Exception:
+                shutil.rmtree(target, ignore_errors=True)
+                os.replace(backup, target)
+                replaced = False
+                raise
+            shutil.rmtree(backup)
+            return parse_manifest(target)
+        finally:
+            # A failed staging copy never touched target; a failed second swap
+            # restores backup above. Do not delete the backup if rollback itself
+            # failed, since it is the user's only intact installation.
+            if not backup.exists():
+                shutil.rmtree(staging_root, ignore_errors=True)
     finally:
         if temporary is not None:
             shutil.rmtree(temporary, ignore_errors=True)

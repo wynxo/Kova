@@ -518,3 +518,39 @@ def test_git_plugin_clone_has_a_timeout(monkeypatch, tmp_path):
     with pytest.raises(plugins.PluginError, match="timed out"):
         plugins._clone("https://example.com/demo.git", tmp_path / "checkout")
     assert seen[0][1]["timeout"] == plugins.PLUGIN_CLONE_TIMEOUT
+
+
+def test_failed_update_copy_keeps_the_installed_plugin(tmp_path, monkeypatch):
+    source = write_plugin(tmp_path / "src")
+    plugins.install(source, tmp_path, confirm=lambda p: True)
+    target = tmp_path / "plugins" / "demo"
+    (source / "kova-plugin.toml").write_text(MANIFEST.replace("1.2.3", "1.3.0"))
+
+    def fail_copy(_source, _target):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(plugins, "_copy_tree", fail_copy)
+    with pytest.raises(OSError, match="simulated disk failure"):
+        plugins.update("demo", tmp_path, confirm=lambda p: True)
+
+    assert plugins.installed(tmp_path)[0].version == "1.2.3"
+    assert (target / "kova-plugin.toml").is_file()
+    assert not list((tmp_path / "plugins").glob(".demo-stage-*"))
+
+
+def test_rule_sync_failure_rolls_back_plugin_update(tmp_path, monkeypatch):
+    source = write_plugin(tmp_path / "src")
+    plugins.install(source, tmp_path, confirm=lambda p: True)
+    target = tmp_path / "plugins" / "demo"
+    (source / "kova-plugin.toml").write_text(MANIFEST.replace("1.2.3", "1.3.0"))
+
+    def fail_sync(*_args, **_kwargs):
+        raise OSError("simulated rule sync failure")
+
+    monkeypatch.setattr(plugins, "_sync_rules", fail_sync)
+    with pytest.raises(OSError, match="simulated rule sync failure"):
+        plugins.update("demo", tmp_path, confirm=lambda p: True)
+
+    assert plugins.installed(tmp_path)[0].version == "1.2.3"
+    assert (target / "kova-plugin.toml").is_file()
+    assert not list((tmp_path / "plugins").glob(".demo-stage-*"))
