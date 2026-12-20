@@ -166,7 +166,8 @@ def readable_roots(root: Path) -> list[Path]:
     del root
     return _existing_paths(
         [Path("/usr"), Path("/bin"), Path("/sbin"), Path("/lib"), Path("/lib64"),
-         Path(sys.prefix), Path(sys.base_prefix), Path(__file__).resolve().parents[2],
+         Path(sys.prefix), Path(sys.base_prefix), Path(__file__).resolve().parents[1],
+         Path(__file__).resolve().parents[2] / "tests",
          Path("/etc/ssl/certs"), Path("/etc/ld.so.cache"), Path("/etc/localtime"),
          Path("/dev/null"), Path("/dev/zero"), Path("/dev/urandom"), Path("/dev/random")],
         directories_only=False,
