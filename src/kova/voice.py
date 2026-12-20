@@ -25,6 +25,7 @@ from pathlib import Path
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 #: Longest clip accepted, in seconds.
 MAX_SECONDS = 60
+TTS_TIMEOUT = 30
 #: whisper.cpp's audio expects 16 kHz mono 16-bit PCM.
 SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2
