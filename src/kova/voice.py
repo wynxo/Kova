@@ -13,6 +13,7 @@ a future build swap in a compiled backend without touching the server.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -172,20 +173,29 @@ class LocalTTS:
             raise TranscriptionError("espeak-ng is not installed.")
 
     def speak(self, text: str) -> Path:
+        """Create a persistent WAV; the caller owns and must unlink the returned file."""
         voice = self.voice or "en"
         text = " ".join(text.split())[:500]
-        with tempfile.TemporaryDirectory(prefix="kova-voice-") as tmp:
-            out = Path(tmp) / "out.wav"
+        fd, raw_path = tempfile.mkstemp(prefix="kova-tts-", suffix=".wav")
+        os.close(fd)
+        out = Path(raw_path)
+        try:
             try:
-                subprocess.run(
+                completed = subprocess.run(
                     ["espeak-ng", "-v", voice, "-w", str(out), text],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=TTS_TIMEOUT, check=False,
                 )
             except FileNotFoundError as exc:
                 raise TranscriptionError("espeak-ng is not installed.") from exc
-            if not out.exists():
+            except subprocess.TimeoutExpired as exc:
+                raise TranscriptionError("Speech synthesis timed out.") from exc
+            if completed.returncode != 0 or not out.is_file() or out.stat().st_size < 44:
                 raise TranscriptionError("Speech synthesis failed.")
             return out
+        except Exception:
+            out.unlink(missing_ok=True)
+            raise
 
 
 def build_tts(config) -> TTSBackend | None:
@@ -198,7 +208,7 @@ def build_tts(config) -> TTSBackend | None:
 
 
 def say(text: str, tts: TTSBackend | None = None) -> Path | None:
-    """Speak ``text`` with the given backend; return the WAV path or None."""
+    """Speak ``text``; caller owns and must unlink the returned WAV path."""
     if tts is None:
         return None
     return tts.speak(text)
