@@ -143,7 +143,7 @@ const KovaToolCards = (() => {
     function preview(event) {
       const key = event.id || null;
       let tool = tools.find(item => item.status === 'draft' &&
-        (key && item.id === key || !key && item.index === event.index));
+        (key && item.id === key || Number.isInteger(event.index) && item.index === event.index));
       if (!tool) return add({...event, args: event.arguments || '', preview: true,
                              hint: 'Receiving arguments…'});
       tool.name = event.name || tool.name;
