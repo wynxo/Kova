@@ -166,6 +166,19 @@ const KovaToolCards = (() => {
       }
       body.append(more);
     }
+    function output(event) {
+      const tool = tools.find(item => item.end === null && event.id && item.id === event.id);
+      if (!tool || typeof event.chunk !== 'string') return;
+      if (!tool.streamNode) {
+        tool.streamNode = node('pre', 'tool-card-output');
+        tool.body.append(tool.streamNode);
+        tool.streamText = '';
+        tool.streamed = true;
+      }
+      const room = Math.max(0, LIMIT - tool.streamText.length);
+      tool.streamText += event.chunk.slice(0, room);
+      tool.streamNode.textContent = tool.streamText;
+    }
     function result(event) {
       const tool = tools.find(item => item.end === null && (event.id && item.id ? event.id === item.id : (!event.name || item.name === event.name)));
       if (!tool) return;
@@ -175,7 +188,8 @@ const KovaToolCards = (() => {
       tool.statusNode.textContent = STATUS[tool.status];
       tool.time.textContent = duration(saved ? null : tool.end - tool.start);
       const output = String(event.output ?? event.summary ?? '');
-      if (output) addOutput(tool.body, output, tool.name);
+      if (output && tool.streamed) tool.streamNode.textContent = output.slice(0, LIMIT);
+      else if (output) addOutput(tool.body, output, tool.name);
       if (event.file_change) {
         const details = KovaDiff.file(event.file_change);
         tool.fileDiff = {path: event.file_change.path, details};
@@ -215,7 +229,7 @@ const KovaToolCards = (() => {
       // A turn that ends folds its tools away, unless the reader opened them.
       if (!touched) show(false);
     }
-    return {node: card, add, result, enableFileReview, finish};
+    return {node: card, add, output, result, enableFileReview, finish};
   }
   return {create, duration};
 })();
