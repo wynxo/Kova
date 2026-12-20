@@ -107,6 +107,21 @@ async def test_explicit_completion_accepts_done_or_finish_reason(entry, terminal
     assert events[-1].type == "done"
 
 
+async def test_unsupported_tool_calling_fails_instead_of_retrying_without_tools(entry):
+    requests = []
+
+    def reject(request):
+        requests.append(request)
+        return httpx.Response(400, text="tool calling is not supported by this model")
+
+    tools = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
+    with pytest.raises(ModelError, match="does not support tool calling"):
+        _ = [event async for event in ModelClient(entry, httpx.MockTransport(reject)).stream(
+            [{"role": "user", "content": "Find the answer"}], tools)]
+    assert len(requests) == 1
+    assert json.loads(requests[0].content)["tools"] == tools
+
+
 async def test_fixed_destination_refuses_to_send_after_managed_endpoint_changes(entry, monkeypatch, tmp_path):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
