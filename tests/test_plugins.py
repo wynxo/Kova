@@ -504,3 +504,21 @@ def test_chat_help_and_completion_include_plugin_commands(tmp_path, monkeypatch)
     commands = ui._all_commands()
     assert "/demo" in commands
     assert commands["/demo"] == "Run the demo"
+
+
+def test_failed_update_copy_keeps_the_installed_plugin(tmp_path, monkeypatch):
+    source = write_plugin(tmp_path / "src")
+    plugins.install(source, tmp_path, confirm=lambda p: True)
+    target = tmp_path / "plugins" / "demo"
+    (source / "kova-plugin.toml").write_text(MANIFEST.replace("1.2.3", "1.3.0"))
+
+    def fail_copy(_source, _target):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(plugins, "_copy_tree", fail_copy)
+    with pytest.raises(OSError, match="simulated disk failure"):
+        plugins.update("demo", tmp_path, confirm=lambda p: True)
+
+    assert plugins.installed(tmp_path)[0].version == "1.2.3"
+    assert (target / "kova-plugin.toml").is_file()
+    assert not list((tmp_path / "plugins").glob(".demo-stage-*"))
