@@ -176,3 +176,16 @@
   .markdown.live > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
   .markdown.live > :is(ul, ol):last-child > li:last-child::after { animation:none; }
 }
+
+
+/* Declarative widgets (#496): semantic, inert data views only. */
+.markdown .kova-widget {
+  margin:var(--space-3) 0; padding:var(--space-3) var(--space-4);
+  border:1px solid var(--border-subtle); border-radius:var(--radius-md);
+  background:var(--bg-surface);
+}
+.markdown .kova-widget > :last-child { margin-bottom:0; }
+.markdown .kova-widget-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); margin:0 0 var(--space-2); }
+.markdown .kova-widget-status { color:var(--fg-muted); font-size:var(--type-size-label); text-transform:capitalize; }
+.markdown .kova-widget progress { display:block; width:100%; min-height:0.65rem; accent-color:var(--accent-default); }
+.markdown .kova-widget table { margin-top:var(--space-2); }
