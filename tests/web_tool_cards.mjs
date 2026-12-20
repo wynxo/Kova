@@ -100,7 +100,7 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   assert.match(live.node.textContent, /Preparing 1 tool/);
   const updated = live.preview({index: 0, id: 'call_0', name: 'run_command', arguments: '{"command":"git status"'});
   assert.equal(updated, first, 'a late provider id still reconciles by call index');
-  assert.equal(first.argsNode.textContent, '{"command":"git status"}');
+  assert.equal(first.argsNode.textContent, '{"command":"git status"', 'partial JSON stays incomplete until the provider finishes');
   const complete = live.complete({index: 0, id: 'call_0', name: 'run_command',
     args: {command: 'git status'}, label: 'Run command', hint: 'git status'});
   assert.equal(complete, first, 'the completed call upgrades its existing draft');
