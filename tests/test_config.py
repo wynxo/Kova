@@ -342,7 +342,7 @@ def test_desktop_title_bar_section_is_a_known_key():
 
 
 def test_voice_duration_setting_is_clamped_to_supported_limit(tmp_path):
-    (tmp_path / "config.toml").write_text('[voice]\\nmax_seconds = 600\\n')
+    (tmp_path / "config.toml").write_text('[voice]\nmax_seconds = 600\n')
     cfg = load_config(tmp_path)
     from kova.voice import MAX_SECONDS
     assert cfg.voice_max_seconds == MAX_SECONDS
