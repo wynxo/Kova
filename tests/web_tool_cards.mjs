@@ -90,6 +90,20 @@ saved.add({id: 'a', name: 'read', hint: 'notes.txt'}); saved.result({id: 'a', ou
 assert.match(saved.node.textContent, /timing unavailable/);
 assert.equal(saved.node.children[0].attrs['aria-expanded'], 'false', 'history stays folded');
 assert.doesNotMatch(saved.node.textContent, /OK/);
+// Command output arrives incrementally and the final result reconciles the same node.
+{
+  const live = context.cards.create({now: () => now});
+  const command = live.add({id: 'cmd-1', name: 'run_command', args: {command: 'echo hello'}});
+  live.output({id: 'cmd-1', stream: 'combined', sequence: 1, chunk: 'hello '});
+  live.output({id: 'cmd-1', stream: 'combined', sequence: 2, chunk: 'world\\n'});
+  const streamed = byClass(command.body, 'tool-card-output')[0];
+  assert.equal(streamed.textContent, 'hello world\\n');
+  live.result({id: 'cmd-1', ok: true, output: 'hello world\\n'});
+  assert.equal(byClass(command.body, 'tool-card-output').length, 1, 'final result must not duplicate streamed output');
+  assert.equal(streamed.textContent, 'hello world\\n', 'final output reconciles the streamed preview');
+  console.log('live command output: ok');
+}
+
 console.log('tool cards: ok');
 
 // A long output can be opened in the side panel (#182), as text.
