@@ -1,11 +1,10 @@
 """Kernel confinement for ``run_command`` (Linux Landlock).
 
 A safe command runs without an approval prompt only when the operating system
-can promise that it cannot write outside the chat's working folder. Landlock
-does that without root, cgroups or containers: the process keeps read and
-execute access to the machine but may only create, change, rename or remove
-files under the allowed roots. A missing or disabled Landlock therefore means
-"ask the user", never "run it anyway".
+can confine filesystem reads/writes and deny socket networking. Landlock limits
+filesystem access to explicit project/runtime roots; a seccomp filter blocks
+socket syscalls. If either boundary cannot be established, commands require
+approval instead of running with weaker isolation.
 
 The policy lives in ``permissions.needs_approval``; this module only answers
 "can we confine?" and builds the wrapper that applies the boundary in the
@@ -17,6 +16,7 @@ from __future__ import annotations
 import ctypes
 import errno
 import os
+import platform
 import sys
 import tempfile
 from pathlib import Path
@@ -31,9 +31,11 @@ _CREATE_RULESET_VERSION = 1
 _RULE_PATH_BENEATH = 1
 _PR_SET_NO_NEW_PRIVS = 38
 
-# Filesystem rights that can change the user's data. Reads and execution stay
-# untouched, so ordinary tools work while nothing outside the allowed roots is
-# created, altered or deleted.
+# Filesystem rights are handled explicitly: project/temp roots are readable
+# and writable; system runtime roots are read-only; everything else is denied.
+_READ_FILE = 1 << 2
+_READ_DIR = 1 << 3
+_READ_RIGHTS = _READ_FILE | _READ_DIR
 _WRITE_FILE = 1 << 1
 _REMOVE_DIR = 1 << 4
 _REMOVE_FILE = 1 << 5
@@ -46,7 +48,21 @@ _MAKE_BLOCK = 1 << 11
 _MAKE_SYM = 1 << 12
 _REFER = 1 << 13     # ABI 2: rename/link across directories
 _TRUNCATE = 1 << 14  # ABI 3: truncate(2)
-_DEVICE_RIGHTS = _WRITE_FILE | _TRUNCATE
+_DEVICE_RIGHTS = _READ_FILE | _WRITE_FILE | _TRUNCATE
+
+# seccomp syscall numbers for supported Linux ABIs. Deny socket creation and
+# every operation that can use an inherited socket, including UDP send/receive.
+_NETWORK_SYSCALLS = {
+    "x86_64": (41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 288, 299, 307),
+    "aarch64": (198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 242, 243, 269),
+}
+_PR_SET_SECCOMP = 22
+_SECCOMP_MODE_FILTER = 2
+_BPF_LD_W_ABS = 0x20
+_BPF_JMP_JEQ_K = 0x15
+_BPF_RET_K = 0x06
+_SECCOMP_RET_ERRNO = 0x00050000
+_SECCOMP_RET_ALLOW = 0x7FFF0000
 
 EXIT_UNAVAILABLE = 125
 
@@ -87,12 +103,12 @@ def abi_version() -> int:
 
 
 def available() -> bool:
-    """True when commands can be confined instead of merely approved."""
-    return abi_version() > 0
+    """True when filesystem and network confinement can both be installed."""
+    return abi_version() > 0 and platform.machine().lower() in _NETWORK_SYSCALLS
 
 
 def _rights(abi: int) -> int:
-    rights = (_WRITE_FILE | _REMOVE_DIR | _REMOVE_FILE | _MAKE_CHAR | _MAKE_DIR | _MAKE_REG
+    rights = (_READ_RIGHTS | _WRITE_FILE | _REMOVE_DIR | _REMOVE_FILE | _MAKE_CHAR | _MAKE_DIR | _MAKE_REG
               | _MAKE_SOCK | _MAKE_FIFO | _MAKE_BLOCK | _MAKE_SYM)
     if abi >= 2:
         rights |= _REFER
@@ -122,18 +138,62 @@ def _allow(libc, ruleset: int, path: Path, allowed: int) -> None:
         os.close(descriptor)
 
 
-def writable_roots(root: Path) -> list[Path]:
-    """Directories a confined command may write: its folder and temp space."""
-    candidates = [Path(root), Path(tempfile.gettempdir()), Path("/tmp"), Path("/var/tmp")]
+def _existing_paths(candidates: list[Path], *, directories_only: bool) -> list[Path]:
     roots: list[Path] = []
     for candidate in candidates:
         try:
             resolved = candidate.expanduser().resolve()
+            valid = resolved.is_dir() if directories_only else resolved.exists()
         except OSError:
             continue
-        if resolved.is_dir() and resolved not in roots:
+        if valid and resolved not in roots:
             roots.append(resolved)
     return roots
+
+
+def writable_roots(root: Path) -> list[Path]:
+    """Directories a confined command may read/write: project and temp space."""
+    return _existing_paths(
+        [Path(root), Path(tempfile.gettempdir()), Path("/tmp"), Path("/var/tmp")],
+        directories_only=True,
+    )
+
+
+def readable_roots(root: Path) -> list[Path]:
+    """Minimal read-only runtime paths; notably excludes the user's home and /etc."""
+    del root
+    return _existing_paths(
+        [Path("/usr"), Path("/bin"), Path("/sbin"), Path("/lib"), Path("/lib64"),
+         Path("/etc/ssl/certs"), Path("/etc/ld.so.cache"), Path("/etc/localtime"),
+         Path("/dev/null"), Path("/dev/zero"), Path("/dev/urandom"), Path("/dev/random")],
+        directories_only=False,
+    )
+
+
+class _SockFilter(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_uint16), ("jt", ctypes.c_uint8),
+                ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32)]
+
+
+class _SockFprog(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_uint16), ("filters", ctypes.POINTER(_SockFilter))]
+
+
+def _deny_network(libc) -> None:
+    """Install a seccomp filter that denies socket creation and socket I/O."""
+    numbers = _NETWORK_SYSCALLS.get(platform.machine().lower())
+    if not numbers:
+        raise OSError(errno.ENOTSUP, "network confinement is unsupported on this architecture")
+    instructions = [_SockFilter(_BPF_LD_W_ABS, 0, 0, 0)]
+    for number in numbers:
+        instructions.append(_SockFilter(_BPF_JMP_JEQ_K, 0, 1, number))
+        instructions.append(_SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_ERRNO | errno.EPERM))
+    instructions.append(_SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_ALLOW))
+    array_type = _SockFilter * len(instructions)
+    array = array_type(*instructions)
+    program = _SockFprog(len(instructions), array)
+    _check(libc.prctl(_PR_SET_SECCOMP, _SECCOMP_MODE_FILTER, ctypes.byref(program)),
+           "prctl(SECCOMP_MODE_FILTER)")
 
 
 def apply(root: Path) -> None:
@@ -150,9 +210,12 @@ def apply(root: Path) -> None:
     try:
         for directory in writable_roots(root):
             _allow(libc, descriptor, directory, rights)
-        _allow(libc, descriptor, Path("/dev/null"), _DEVICE_RIGHTS & rights)
+        for path in readable_roots(root):
+            _allow(libc, descriptor, path, _READ_RIGHTS if path.is_dir() else _READ_FILE)
+        _allow(libc, Path("/dev/null"), _DEVICE_RIGHTS & rights)
         _check(libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "prctl(NO_NEW_PRIVS)")
         _check(libc.syscall(_SYS_RESTRICT_SELF, descriptor, 0), "landlock_restrict_self")
+        _deny_network(libc)
     finally:
         os.close(descriptor)
 
