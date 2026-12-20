@@ -861,7 +861,7 @@ def create_app(
 
         def enqueue(event: dict | None) -> None:
             if stream_connected:
-                enqueue(event)
+                queue.put_nowait(event)
 
         async def run_turn() -> None:
             """Drive the turn to completion even if the client disconnects."""
