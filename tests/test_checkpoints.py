@@ -284,7 +284,7 @@ def test_file_session_preview_is_bounded_and_never_writes(tmp_path):
     root = tmp_path / "project"
     root.mkdir()
     target = root / "notes.txt"
-    target.write_text("before\\n")
+    target.write_text("before\n")
     files = FileSession(root)
     prepared = files.prepare("edit_file", {"path": "notes.txt"})
     diff = files.preview("edit_file", {
@@ -292,7 +292,7 @@ def test_file_session_preview_is_bounded_and_never_writes(tmp_path):
     }, prepared)
     assert diff and "-before" in diff and "+after" in diff
 # Preview is observational: the original bytes stay on disk until the tool runs.
-    assert target.read_text() == "before\\n", "preview must not apply the proposed edit"
+    assert target.read_text() == "before\n", "preview must not apply the proposed edit"
     assert files.preview("edit_file", {
         "path": "notes.txt", "old_text": "missing", "new_text": "after"
     }, prepared) is None
