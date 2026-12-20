@@ -212,7 +212,7 @@ def apply(root: Path) -> None:
             _allow(libc, descriptor, directory, rights)
         for path in readable_roots(root):
             _allow(libc, descriptor, path, _READ_RIGHTS if path.is_dir() else _READ_FILE)
-        _allow(libc, Path("/dev/null"), _DEVICE_RIGHTS & rights)
+        _allow(libc, descriptor, Path("/dev/null"), _DEVICE_RIGHTS & rights)
         _check(libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "prctl(NO_NEW_PRIVS)")
         _check(libc.syscall(_SYS_RESTRICT_SELF, descriptor, 0), "landlock_restrict_self")
         _deny_network(libc)
