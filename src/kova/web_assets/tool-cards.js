@@ -114,7 +114,8 @@ const KovaToolCards = (() => {
       title.append(mark, label);
       const hintNode = event.hint ? node('span', 'tool-card-hint', event.hint) : null;
       if (hintNode) title.append(hintNode);
-      if (event.preview) title.append(node('span', 'tool-card-draft-label', 'Draft · not executed'));
+      const draftLabel = event.preview ? node('span', 'tool-card-draft-label', 'Draft · not executed') : null;
+      if (draftLabel) title.append(draftLabel);
       title.append(status, time, chevron);
 
       const body = node('div', 'tool-card-body');
@@ -131,10 +132,10 @@ const KovaToolCards = (() => {
       if (argsNode) body.append(argsNode);
 
       step.append(title, body);
-      if (event.preview) step.classList.add('draft');
+      step.classList.toggle('draft', !!event.preview);
       const tool = {name: event.name, id: event.id, index: event.index, start: now(), end: null,
                     status: saved ? 'unknown' : event.preview ? 'draft' : 'running', body, title, label, hintNode,
-                    statusNode: status, time, step, mark, argsNode};
+                    statusNode: status, time, step, mark, argsNode, draftLabel};
       tools.push(tool); rows.append(step);
       if (!saved && !touched) show(true);
       refresh();
@@ -153,7 +154,7 @@ const KovaToolCards = (() => {
       if (tool.argsNode) tool.argsNode.textContent = event.arguments || '';
       else if (event.arguments) {
         tool.argsNode = node('pre', 'tool-card-input', event.arguments);
-        tool.body.prepend(tool.argsNode);
+        tool.body.append(tool.argsNode);
       }
       refresh();
       return tool;
@@ -169,11 +170,12 @@ const KovaToolCards = (() => {
       if (tool.argsNode) tool.argsNode.textContent = args;
       else if (args && args !== '{}' && args !== 'null') {
         tool.argsNode = node('pre', 'tool-card-input', args);
-        tool.body.prepend(tool.argsNode);
+        tool.body.append(tool.argsNode);
       }
       if (tool.hintNode) tool.hintNode.textContent = event.hint || '';
-      tool.step.querySelector('.tool-card-draft-label')?.remove();
-      tool.step.classList.remove('draft');
+      tool.draftLabel?.remove();
+      tool.draftLabel = null;
+      tool.step.classList.toggle('draft', false);
       tool.status = 'running';
       tool.statusNode.textContent = STATUS.running;
       refresh();
