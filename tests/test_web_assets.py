@@ -299,3 +299,17 @@ def test_app_js_posts_messages_through_the_toast_component() -> None:
     assert "severity: 'error'" in text, "errors ask the component for the sticky severity"
     assert "label: 'Undo'" in text, "the action button has no real user"
     assert "sticky: true" in text, "reminders must not expire"
+
+
+def test_app_renders_streaming_tool_call_drafts_as_non_executable() -> None:
+    app = APP_JS.read_text(encoding="utf-8")
+    cards = (ASSETS / "tool-cards.js").read_text(encoding="utf-8")
+    css = (ASSETS / "tool-cards.css").read_text(encoding="utf-8")
+    assert "kind === 'tool_call_delta'" in app
+    assert "toolGroup.preview(" in app
+    assert "toolGroup.complete(" in app
+    assert "function preview(event)" in cards
+    assert "function complete(event)" in cards
+    assert "Draft · not executed" in cards
+    assert "tool.argsNode.textContent" in cards, "partial arguments must be rendered as text"
+    assert ".tool-card-step.draft" in css

@@ -90,6 +90,31 @@ saved.add({id: 'a', name: 'read', hint: 'notes.txt'}); saved.result({id: 'a', ou
 assert.match(saved.node.textContent, /timing unavailable/);
 assert.equal(saved.node.children[0].attrs['aria-expanded'], 'false', 'history stays folded');
 assert.doesNotMatch(saved.node.textContent, /OK/);
+// Incomplete model tool-call arguments are shown as display-only drafts.
+{
+  const live = context.cards.create({now: () => now});
+  const first = live.preview({index: 0, id: '', name: 'run_command', arguments: '{"command":"git '});
+  assert.equal(first.status, 'draft');
+  assert.ok(first.step.classList.contains('draft'));
+  assert.match(first.title.textContent, /Draft · not executed/);
+  assert.match(live.node.textContent, /Preparing 1 tool/);
+  const updated = live.preview({index: 0, id: 'call_0', name: 'run_command', arguments: '{"command":"git status"'});
+  assert.equal(updated, first, 'a late provider id still reconciles by call index');
+  assert.equal(first.argsNode.textContent, '{"command":"git status"', 'partial JSON stays incomplete until the provider finishes');
+  const complete = live.complete({index: 0, id: 'call_0', name: 'run_command',
+    args: {command: 'git status'}, label: 'Run command'});
+  assert.equal(complete, first, 'the completed call upgrades its existing draft');
+  assert.equal(first.status, 'running');
+  assert.equal(first.hintNode, null, 'preview-only hint is removed when completion has no hint');
+  assert.ok(!first.step.classList.contains('draft'));
+  assert.doesNotMatch(first.title.textContent, /Draft · not executed/);
+  assert.equal(first.argsNode.textContent, '{\n  "command": "git status"\n}');
+  assert.match(live.node.textContent, /Running 1 tool/);
+  live.result({id: 'call_0', ok: true, output: 'On branch main'});
+  assert.equal(first.status, 'ok');
+  console.log('live tool-call drafts: ok');
+}
+
 console.log('tool cards: ok');
 
 // A long output can be opened in the side panel (#182), as text.

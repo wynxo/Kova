@@ -127,6 +127,8 @@ async def test_tool_loop(setup):
     assert setup[2].get('dog').body == 'Rex'
     assert any(m['role'] == 'tool' and 'Saved memory' in m['content'] for m in fake.requests[1]['messages'])
     assert any(e['type'] == 'tool_result' and e['ok'] for e in events)
+    completed = next(e for e in events if e['type'] == 'tool_call')
+    assert completed['index'] == 0
 
 
 async def test_bad_tool_args_reported_to_model(setup):
