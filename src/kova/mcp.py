@@ -517,6 +517,8 @@ class McpClient:
             cursor = result.get("nextCursor")
             if not cursor:
                 break
+        if cursor:
+            raise McpError(f"{self.server.name} returned more than {_MAX_PAGES} pages of tools; refusing a partial tool list")
         return tools
 
     def call_tool(self, name: str, arguments: dict, timeout: float = CALL_TIMEOUT) -> dict:
