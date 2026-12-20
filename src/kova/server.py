@@ -879,7 +879,7 @@ def create_app(
                         actor = actor_for_chat(app, config, chat)
                         app.state.conversation_states.transition(chat_id, "turn_start")
                         app.state.steering[chat_id] = steering
-                        if chat["kind"] == "group":
+                        if chat["kind"] == "group" and stream_connected:
                             group_turn_events[chat_id] = queue
                         # A new message in a group goes through its members; a
                         # retry or edit there keeps today's single answer until
