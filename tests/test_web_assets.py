@@ -276,14 +276,20 @@ def test_reasoning_script_folds_text_and_never_builds_markup() -> None:
     assert "LEGACY" in text, "the first shown/hidden release must keep reading as collapsed"
 
 
-def test_app_js_delegates_reasoning_rows_to_the_module() -> None:
+def test_app_js_streams_reasoning_deltas_safely() -> None:
     text = APP_JS.read_text(encoding="utf-8")
-    assert "window.KovaReasoning?.row" in text, \
-        "app.js must ask the module for the folded reasoning row"
+    assert "current.node.textContent = current.text" in text, \
+        "reasoning deltas must update the visible block immediately"
+    assert "window.KovaReasoning?.shown()" in text, \
+        "the live block must respect the reasoning visibility preference"
+    assert "window.KovaReasoning.expanded()" in text, \
+        "the live block must respect the expanded/collapsed preference"
+    assert "current.summary.textContent" in text, \
+        "the live summary must become the elapsed-time label when the burst ends"
     assert "activityText.textContent = 'Thinking…'" in text, \
-        "the quiet thinking row must stay while reasoning streams"
-    assert "details', 'thinking'" not in text, \
-        "app.js must not build reasoning markup itself"
+        "the thinking activity row must remain available while reasoning streams"
+    assert "current.node.textContent = current.text" in text, \
+        "model reasoning must be assigned as text, never parsed as markup"
 
 
 def test_app_js_posts_messages_through_the_toast_component() -> None:
