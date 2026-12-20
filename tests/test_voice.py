@@ -12,8 +12,8 @@ def _fake_ffmpeg(calls):
     def run(cmd, **kwargs):
         calls.append(cmd)
         if cmd[0] == "ffprobe":
-            return subprocess.CompletedProcess(cmd, 0, stdout="12.0\\n", stderr="")
-        Path(cmd[-1]).write_bytes(b"RIFF" + b"\\0" * 60)
+            return subprocess.CompletedProcess(cmd, 0, stdout="12.0\n", stderr="")
+        Path(cmd[-1]).write_bytes(b"RIFF" + b"\0" * 60)
         return subprocess.CompletedProcess(cmd, 0)
     return run
 
@@ -37,11 +37,11 @@ def test_local_transcriber_reads_whisper_output(monkeypatch):
 
     def run(cmd, **kwargs):
         if cmd[0] == "ffprobe":
-            return subprocess.CompletedProcess(cmd, 0, stdout="12.0\\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="12.0\n", stderr="")
         if cmd[0] == "ffmpeg":
-            Path(cmd[-1]).write_bytes(b"RIFF" + b"\\0" * 60)
+            Path(cmd[-1]).write_bytes(b"RIFF" + b"\0" * 60)
         else:
-            Path(cmd[cmd.index("-of") + 1] + ".txt").write_text(" hello kova \\n")
+            Path(cmd[cmd.index("-of") + 1] + ".txt").write_text(" hello kova \n")
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(voice.subprocess, "run", run)
@@ -54,7 +54,7 @@ def test_format_audio_rejects_audio_over_configured_duration(monkeypatch):
 
     def run(cmd, **kwargs):
         calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout="61.0\\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="61.0\n", stderr="")
 
     monkeypatch.setattr(voice.subprocess, "run", run)
     with pytest.raises(voice.TranscriptionError, match="too long"):
@@ -71,7 +71,7 @@ def test_format_audio_rejects_unknown_extension_before_conversion():
 def test_format_audio_rejects_ffmpeg_failure(monkeypatch):
     def run(cmd, **kwargs):
         if cmd[0] == "ffprobe":
-            return subprocess.CompletedProcess(cmd, 0, stdout="2.0\\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="2.0\n", stderr="")
         return subprocess.CompletedProcess(cmd, 1)
 
     monkeypatch.setattr(voice.subprocess, "run", run)
