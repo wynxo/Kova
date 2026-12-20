@@ -11,7 +11,7 @@
     'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'table', 'thead', 'tbody',
     'tr', 'th', 'td', 'sup', 'section', 'input', 'details', 'summary', 'span', 'img', 'progress'];
   const ALLOWED_ATTR = ['href', 'title', 'class', 'start', 'id', 'type', 'checked', 'disabled',
-    'aria-label', 'aria-hidden', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'open', 'data-kova-file', 'src', 'alt', 'max', 'value', 'scope'];
+    'aria-label', 'aria-hidden', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'role', 'data-status', 'open', 'data-kova-file', 'src', 'alt', 'max', 'value', 'scope'];
 
   // The only image a reply may show is one Kova saved in its own Images folder.
   // Any other address would tell another host that the message was opened, so
