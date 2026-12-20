@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shlex
+import sys
 import uuid
 from pathlib import Path
 
@@ -90,11 +92,11 @@ async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
     port = listener.getsockname()[1]
     try:
         tcp = await run_command(
-            f"python -c \"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=1)\"",
+            f"{shlex.quote(sys.executable)} -c \"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=1)\"",
             work, sandboxed=True,
         )
         udp = await run_command(
-            "python -c \"import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', 9))\"",
+            f"{shlex.quote(sys.executable)} -c \"import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', 9))\"",
             work, sandboxed=True,
         )
         assert not tcp["ok"]
