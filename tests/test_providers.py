@@ -86,6 +86,24 @@ async def test_native_adapters_stream_tools_and_text(adapter):
     assert events[-1].type == 'done'
 
 
+async def test_anthropic_max_tokens_stop_is_not_reported_as_complete():
+    from kova.config import ProviderEntry, ModelEntry
+    provider = ProviderEntry('p', 'Provider', 'https://example.test/v1', adapter='anthropic')
+    entry = ModelEntry('m', provider.base_url, 'model', provider='p', _provider=provider)
+
+    def handle(request):
+        events = [
+            {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': 'partial'}},
+            {'type': 'message_delta', 'delta': {'stop_reason': 'max_tokens', 'stop_sequence': None}},
+            {'type': 'message_stop'},
+        ]
+        return httpx.Response(200, text=''.join('data: ' + json.dumps(e) + '\n\n' for e in events))
+
+    with pytest.raises(ModelError, match='output-token limit'):
+        _ = [event async for event in ModelClient(entry, transport=httpx.MockTransport(handle)).stream(
+            [{'role': 'user', 'content': 'hi'}])]
+
+
 async def test_anthropic_history_with_bad_tool_arguments_still_streams():
     """One unparsable stored tool call must not poison every later turn (#89)."""
     from kova.config import ProviderEntry, ModelEntry
