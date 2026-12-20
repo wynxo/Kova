@@ -291,6 +291,7 @@ def test_file_session_preview_is_bounded_and_never_writes(tmp_path):
         "path": "notes.txt", "old_text": "before", "new_text": "after"
     }, prepared)
     assert diff and "-before" in diff and "+after" in diff
+# Preview is observational: the original bytes stay on disk until the tool runs.
     assert target.read_text() == "before\\n", "preview must not apply the proposed edit"
     assert files.preview("edit_file", {
         "path": "notes.txt", "old_text": "missing", "new_text": "after"
