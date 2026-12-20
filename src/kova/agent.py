@@ -614,7 +614,7 @@ class Agent:
         # other mode runs commands inside the OS sandbox when the kernel
         # supports one, and asks when it does not.
         confined = permission != 'full' and sandbox.available()
-        strict_confined = permission == 'auto' and sandbox.available(strict=True)
+        strict_confined = permission == 'auto' and sandbox.available(strict=True, root=cwd)
         # Auto commands without explicit approval get the strict read/network boundary.
         # Manual/approved commands retain the existing write-only sandbox semantics.
         approval_sandboxed = strict_confined if permission == 'auto' else confined
