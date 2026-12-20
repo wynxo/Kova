@@ -23,6 +23,15 @@ def test_abi_and_availability_agree():
     assert sandbox.available(strict=True) is strict_available
 
 
+def test_strict_sandbox_rejects_home_and_ancestor_roots(monkeypatch):
+    monkeypatch.setattr(sandbox, "abi_version", lambda: 3)
+    monkeypatch.setattr(sandbox.platform, "machine", lambda: "x86_64")
+    home = Path.home().resolve()
+    assert not sandbox.available(strict=True, root=home)
+    assert not sandbox.available(strict=True, root=home.parent)
+    assert sandbox.available(strict=True, root=home / "projects" / "demo")
+
+
 def test_env_can_disable_the_sandbox(monkeypatch):
     monkeypatch.setattr(sandbox, "_abi", None)
     monkeypatch.setenv("KOVA_SANDBOX", "off")
