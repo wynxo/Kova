@@ -1054,7 +1054,7 @@ class Agent:
                         else:
                             result, ok = '', True
                         if name != delegation.NAME:
-                            yield {'type': 'tool_call', 'id': call['id'], 'name': name, 'args': args}
+                            yield {'type': 'tool_call', 'id': call['id'], 'index': call.get('index'), 'name': name, 'args': args}
                     if ok and not ran:
                         if name not in tools:
                             result, ok = f'Error: unknown tool {name}', False
