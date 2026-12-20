@@ -199,8 +199,8 @@ def _deny_network(libc) -> None:
 def apply(root: Path) -> None:
     """Confine the current process; raises OSError when it cannot be done."""
     abi = abi_version()
-    if abi <= 0:
-        raise OSError(errno.ENOTSUP, "Landlock is not available on this system")
+    if not available():
+        raise OSError(errno.ENOTSUP, "required filesystem/network confinement is not available")
     libc = _libc()
     rights = _rights(abi)
     ruleset = _RulesetAttr(rights)
