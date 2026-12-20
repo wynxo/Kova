@@ -61,6 +61,47 @@ async def test_sandbox_confines_writes_to_the_working_folder(tmp_path):
         private.unlink(missing_ok=True)
 
 
+async def test_sandbox_cannot_read_outside_the_working_folder(tmp_path):
+    if not sandbox.available():
+        pytest.skip("Required Linux confinement is not available")
+    work = tmp_path / "work"
+    work.mkdir()
+    private = Path.home() / f".kova-sandbox-read-{uuid.uuid4().hex}"
+    private.write_text("private-kova-secret")
+    try:
+        result = await run_command(f"cat {private}", work, sandboxed=True)
+        assert not result["ok"]
+        assert "private-kova-secret" not in result["output"]
+    finally:
+        private.unlink(missing_ok=True)
+
+
+async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
+    if not sandbox.available():
+        pytest.skip("Required Linux confinement is not available")
+    import socket
+
+    work = tmp_path / "work"
+    work.mkdir()
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    try:
+        tcp = await run_command(
+            f"python -c \"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=1)\"",
+            work, sandboxed=True,
+        )
+        udp = await run_command(
+            "python -c \"import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', 9))\"",
+            work, sandboxed=True,
+        )
+        assert not tcp["ok"]
+        assert not udp["ok"]
+    finally:
+        listener.close()
+
+
 async def test_unavailable_sandbox_refuses_to_run(tmp_path, monkeypatch):
     marker = tmp_path / "should-not-exist"
     monkeypatch.setattr(sandbox, "available", lambda: False)
