@@ -373,6 +373,9 @@ class Store:
             );
             """
         )
+        # Reserve the write lock before inspecting or altering the schema. This
+        # prevents concurrent Store instances from racing to add the same column.
+        self._conn.execute("BEGIN IMMEDIATE")
         # Older databases predate message timestamps; add and backfill them so
         # ``list_chats`` can show when a chat was last used.
         columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(attachments)")}
