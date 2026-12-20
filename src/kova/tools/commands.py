@@ -4,12 +4,12 @@ from __future__ import annotations
 import asyncio
 import codecs
 import os
-from pathlib import Path
-from collections.abc import Awaitable, Callable
 import shutil
 import signal
 import subprocess
 import tempfile
+from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from kova import sandbox
 
