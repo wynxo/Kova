@@ -600,6 +600,7 @@ class McpManager:
         self._connecting: set[McpClient] = set()
         self._lock = threading.RLock()
         self._closed = False
+        self._generation = 0
 
     def _workdir(self, server: McpServer) -> Path | None:
         return self.home / "mcp" / server.name if self.home else None
@@ -615,6 +616,8 @@ class McpManager:
         with self._lock:
             if self._closed:
                 return
+            self._generation += 1
+            generation = self._generation
             self._servers = servers
             wanted = {s.name: s for s in servers if s.enabled}
             stale = [name for name, client in self._clients.items()
@@ -663,7 +666,11 @@ class McpManager:
             results = list(pool.map(egress.bind_context(connect), pending))
         with self._lock:
             for server, client, tools, error in results:
-                if self._closed or server.name in self._clients:
+                current = next((configured for configured in self._servers
+                                if configured.name == server.name and configured.enabled), None)
+                stale = (generation != self._generation or current is None
+                         or _connection_key(current) != _connection_key(server))
+                if self._closed or stale or server.name in self._clients:
                     if client is not None:
                         client.close()
                     continue
