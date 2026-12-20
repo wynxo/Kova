@@ -57,6 +57,36 @@ def test_tool_names_are_namespaced_and_function_safe():
     assert len(mcp.tool_name("s", "x" * 200)) == mcp.MAX_TOOL_NAME
 
 
+def test_colliding_tools_remain_exposed_and_status_uses_same_names(manager):
+    made = manager(stdio())
+    raw = [
+        {"name": "read.file", "inputSchema": {"type": "object"}},
+        {"name": "read/file", "inputSchema": {"type": "object"}},
+        {"name": "x" * 70 + "first", "inputSchema": {"type": "object"}},
+        {"name": "x" * 70 + "second", "inputSchema": {"type": "object"}},
+    ]
+    made._tools["fake"] = raw
+    try:
+        exposed = made.tools()
+        status = made.status()[0]["tools"]
+        assert len(exposed) == len(raw)
+        assert len({tool.name for tool in exposed}) == len(raw)
+        assert {tool.name for tool in exposed} == {item["kova_name"] for item in status}
+        assert all(item["enabled"] for item in status)
+    finally:
+        made.close()
+
+
+def test_colliding_tool_names_get_stable_unique_names():
+    raw = [{"name": "read.file"}, {"name": "read/file"},
+           {"name": "x" * 70 + "first"}, {"name": "x" * 70 + "second"}]
+    names = mcp._tool_name_map("server", raw)
+    assert len(set(names.values())) == len(raw)
+    assert all(len(name) <= mcp.MAX_TOOL_NAME for name in names.values())
+    assert names == mcp._tool_name_map("server", list(reversed(raw)))
+    assert names["read.file"] != names["read/file"]
+
+
 @pytest.mark.parametrize("server, reason", [
     (McpServerEntry(name="bad name", command="x"), "names use"),
     (McpServerEntry(name="a__b", command="x"), "names use"),
