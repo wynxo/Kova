@@ -1742,7 +1742,7 @@
     return {
       accept(event) {
         const kind = event.type;
-        if (!authorResolved && (event.author || ['reasoning', 'text', 'tool_call', 'done'].includes(kind))) {
+        if (!authorResolved && (event.author || ['reasoning', 'text', 'tool_call_delta', 'tool_call', 'done'].includes(kind))) {
           authorResolved = true;
           bots?.labelReply(body.parentNode.querySelector('.message-label'), event.author, event.author_name, state.persona.name);
         }
@@ -1790,10 +1790,16 @@
           const details = el('details', 'turn-status');
           details.append(el('summary', '', `Compacted ${event.count} messages`), el('pre', '', event.summary));
           body.insertBefore(details, activity);
+        } else if (kind === 'tool_call_delta') {
+          // Provider-supplied argument fragments are display-only until the
+          // complete tool_call event arrives and the agent validates it.
+          current = null; activity.hidden = true;
+          if (!toolGroup) { toolGroup = KovaToolCards.create(); toolGroups.push(toolGroup); body.insertBefore(toolGroup.node, activity); }
+          toolGroup.preview({...event, label: toolLabel(event.name)});
         } else if (kind === 'tool_call') {
           current = null; activity.hidden = true; toolCount += 1;
           if (!toolGroup) { toolGroup = KovaToolCards.create(); toolGroups.push(toolGroup); body.insertBefore(toolGroup.node, activity); }
-          toolGroup.add({...event, label: toolLabel(event.name), hint: toolHint(event.args)});
+          toolGroup.complete({...event, label: toolLabel(event.name), hint: toolHint(event.args)});
         } else if (kind === 'question') {
           activity.hidden = true;
           const question = questionCard(event); approvals.set(event.id, question);
