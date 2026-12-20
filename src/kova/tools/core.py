@@ -100,7 +100,7 @@ class FileSession:
         target, _ = prepared
         try:
             data = target.read_bytes() if target.is_file() else b""
-            if len(data) > 200_000 or b"\\0" in data[:8192]:
+            if len(data) > 200_000 or b"\0" in data[:8192]:
                 return None
             before = data.decode("utf-8")
         except (OSError, UnicodeDecodeError):
@@ -112,8 +112,8 @@ class FileSession:
             if not old:
                 return None
             count = before.count(old)
-            if count == 0 and "\\r\\n" in before and "\\n" in old and "\\r\\n" not in old:
-                old, new = old.replace("\\n", "\\r\\n"), new.replace("\\n", "\\r\\n")
+            if count == 0 and "\r\n" in before and "\n" in old and "\r\n" not in old:
+                old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
                 count = before.count(old)
             if count == 0 or (count > 1 and not args.get("replace_all", False)):
                 return None
@@ -125,7 +125,7 @@ class FileSession:
             before.splitlines(keepends=True), after.splitlines(keepends=True),
             fromfile=f"a/{relative}", tofile=f"b/{relative}"))
         if len(diff) > 20_000:
-            return diff[:20_000] + "\\n[preview truncated]"
+            return diff[:20_000] + "\n[preview truncated]"
         return diff
 
     def execute(self, name: str, args: dict) -> str:
