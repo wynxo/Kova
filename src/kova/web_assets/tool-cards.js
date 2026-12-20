@@ -174,10 +174,17 @@ const KovaToolCards = (() => {
         tool.title.append(tool.fileState);
       }
       const path = String(event.path || 'file');
-      if (event.phase === 'applying') {
+      if (event.phase === 'staged' && typeof event.diff === 'string') {
+        tool.filePreview = node('pre', 'tool-card-file-preview', event.diff);
+        tool.filePreviewLabel = node('span', 'tool-card-file-preview-label', 'Preview — not applied');
+        const preview = node('div', 'tool-card-file-preview-wrap');
+        preview.append(tool.filePreviewLabel, tool.filePreview);
+        tool.body.append(preview);
+      } else if (event.phase === 'applying') {
         tool.fileState.textContent = `Writing ${path}…`;
       } else if (event.phase === 'applied') {
         tool.fileState.textContent = `Saved ${path}`;
+        if (tool.filePreview?.parentNode) tool.filePreview.parentNode.remove();
         if (event.file_change && !tool.fileDiff) {
           const details = KovaDiff.file(event.file_change);
           tool.fileDiff = {path: event.file_change.path, details};
@@ -185,6 +192,7 @@ const KovaToolCards = (() => {
         }
       } else if (event.phase === 'failed') {
         tool.fileState.textContent = `Write failed: ${path}`;
+        if (tool.filePreviewLabel) tool.filePreviewLabel.textContent = 'Preview — not applied';
       }
     }
     function result(event) {
