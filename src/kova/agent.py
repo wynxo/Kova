@@ -614,6 +614,10 @@ class Agent:
         # other mode runs commands inside the OS sandbox when the kernel
         # supports one, and asks when it does not.
         confined = permission != 'full' and sandbox.available()
+        strict_confined = permission == 'auto' and sandbox.available(strict=True)
+        # Auto commands without explicit approval get the strict read/network boundary.
+        # Manual/approved commands retain the existing write-only sandbox semantics.
+        approval_sandboxed = strict_confined if permission == 'auto' else confined
         # Incognito cannot execute arbitrary plugins or tools that persist data.
         tools = {} if incognito else select_tools(mode, web, self.tools, local_only=self.config.privacy_local_only)
 
@@ -649,7 +653,7 @@ class Agent:
                 return
             files = self.file_sessions.setdefault((chat_id, str(cwd)), FileSession(cwd))
             # Bind per-chat state, never mutate the server-wide registry.
-            replacements = [*files.tools(), *core.tools(cwd, sandboxed=confined)]
+            replacements = [*files.tools(), *core.tools(cwd, sandboxed=confined, strict_sandbox=strict_confined)]
             tools.update({tool.name: tool for tool in replacements if tool.name in tools})
         tools.pop(delegation.NAME, None)  # Reserved for the tool-free child runner.
         if mode == 'work' and capabilities is None and entry is not None and entry.model:
@@ -825,7 +829,7 @@ class Agent:
                 if policy in ('deny', 'ask'):
                     return None
                 if policy != 'allow' and needs_approval(name, args, permission, cwd, self.config.files_path,
-                                                        False, sandboxed=confined, external=tool.external):
+                                                        False, sandboxed=approval_sandboxed, external=tool.external):
                     return None
             except Exception:  # anything doubtful takes the ordinary path, which reports it
                 return None
@@ -1093,9 +1097,10 @@ class Agent:
                                 policy, reason = self.approvals.policy(chat_id, name, args, cwd)
                                 if policy == 'deny':
                                     raise ToolError('Action denied by permission rule. ' + (reason or 'Do not retry.'))
+                                approved_for_sandbox = policy == 'allow'
                                 if policy == 'ask' or (policy != 'allow' and needs_approval(
                                         name, args, permission, cwd, self.config.files_path,
-                                        False, sandboxed=confined, external=tools[name].external)):
+                                        False, sandboxed=approval_sandboxed, external=tools[name].external)):
                                     approval = self.approvals.create(chat_id, name, args, cwd=cwd,
                                                                      needs=needs(name, tools[name], args),
                                                                      authority=capabilities)
@@ -1114,6 +1119,9 @@ class Agent:
                                     if decision['decision'] == 'deny':
                                         raise ToolError('Action denied. Do not retry without new authorization.' +
                                                         (f" User guidance: {decision['message']}" if decision.get('message') else ''))
+                                    approved_for_sandbox = True
+                                if name == 'run_command' and approved_for_sandbox:
+                                    args['_approved'] = True
                                 if prepared is not None:
                                     await asyncio.to_thread(files.check, args, prepared)
                                     if tracker is not None:
