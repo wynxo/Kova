@@ -226,6 +226,36 @@ def test_reload_keeps_unchanged_servers_and_restarts_changed_ones(manager):
     assert made.tools() == [] and made.status() == []
 
 
+def test_reload_discards_connection_completed_for_removed_server(monkeypatch):
+    manager = mcp.McpManager()
+    started = threading.Event()
+    release = threading.Event()
+    clients = []
+
+    def slow_start(self, timeout=mcp.CONNECT_TIMEOUT):
+        clients.append(self)
+        started.set()
+        assert release.wait(5), "test did not release the pending connection"
+
+    monkeypatch.setattr(mcp.McpClient, "start", slow_start)
+    monkeypatch.setattr(mcp.McpClient, "list_tools", lambda self, timeout=mcp.CONNECT_TIMEOUT: [])
+    worker = threading.Thread(target=lambda: manager.reload([stdio()]), daemon=True)
+    try:
+        worker.start()
+        assert started.wait(5), "connection did not start"
+        manager.reload([])  # a newer reload removes the server while connect is pending
+        release.set()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert manager.tools() == []
+        assert manager.status() == []
+        assert clients and clients[0]._closed
+    finally:
+        release.set()
+        worker.join(5)
+        manager.close()
+
+
 def test_sandboxed_server_fails_closed_without_landlock(manager, monkeypatch):
     from kova import sandbox
     monkeypatch.setattr(sandbox, "available", lambda: False)
