@@ -100,7 +100,9 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   assert.equal(streamed.textContent, 'hello world\\n');
   live.result({id: 'cmd-1', ok: true, output: 'hello world\\n'});
   assert.equal(byClass(command.body, 'tool-card-output').length, 1, 'final result must not duplicate streamed output');
-  assert.equal(streamed.textContent, 'hello world\\n', 'final output reconciles the streamed preview');
+  const finalOutput = byClass(command.body, 'tool-card-output')[0];
+  assert.notEqual(finalOutput, streamed, 'the live preview is replaced by the final output control');
+  assert.equal(finalOutput.textContent, 'hello world\\n', 'final output reconciles the streamed preview');
   console.log('live command output: ok');
 }
 
