@@ -48,7 +48,7 @@ def test_local_tts_returns_audio_that_survives_the_call(monkeypatch):
     monkeypatch.setattr(voice, "_which", lambda *names: "/usr/bin/" + names[0])
 
     def run(cmd, **kwargs):
-        Path(cmd[cmd.index("-w") + 1]).write_bytes(b"RIFF" + b"\\0" * 60)
+        Path(cmd[cmd.index("-w") + 1]).write_bytes(b"RIFF" + b"\0" * 60)
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(voice.subprocess, "run", run)
