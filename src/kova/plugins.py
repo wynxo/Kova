@@ -530,10 +530,23 @@ def install(source: str | Path, home: Path | None = None, *,
                 f"Run: kova plugin remove {plugin.name}")
         if confirm is not None and not confirm(plugin):
             return None
-        _copy_tree(manifest_dir, target)
-        _write_state(target, enabled=True, source=source_label or spec, version=plugin.version)
-        _sync_rules(home, plugin.name, plugin_rules(plugin))
-        return parse_manifest(target)
+        parent = plugins_dir(home)
+        parent.mkdir(parents=True, exist_ok=True)
+        staging_root = Path(tempfile.mkdtemp(prefix=f".{plugin.name}-install-", dir=parent))
+        staged = staging_root / "plugin"
+        try:
+            _copy_tree(manifest_dir, staged)
+            _write_state(staged, enabled=True, source=source_label or spec, version=plugin.version)
+            parse_manifest(staged)  # validate the completed copy before publishing it
+            os.replace(staged, target)
+            try:
+                _sync_rules(home, plugin.name, plugin_rules(plugin))
+                return parse_manifest(target)
+            except Exception:
+                shutil.rmtree(target, ignore_errors=True)
+                raise
+        finally:
+            shutil.rmtree(staging_root, ignore_errors=True)
     finally:
         if temporary is not None:
             shutil.rmtree(temporary, ignore_errors=True)
