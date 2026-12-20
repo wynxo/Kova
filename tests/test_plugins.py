@@ -1,6 +1,7 @@
 """Plugins: installable bundles of skills, slash commands, MCP servers and rules."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -504,3 +505,16 @@ def test_chat_help_and_completion_include_plugin_commands(tmp_path, monkeypatch)
     commands = ui._all_commands()
     assert "/demo" in commands
     assert commands["/demo"] == "Run the demo"
+
+
+def test_git_plugin_clone_has_a_timeout(monkeypatch, tmp_path):
+    seen = []
+
+    def stalled(cmd, **kwargs):
+        seen.append((cmd, kwargs))
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(plugins.subprocess, "run", stalled)
+    with pytest.raises(plugins.PluginError, match="timed out"):
+        plugins._clone("https://example.com/demo.git", tmp_path / "checkout")
+    assert seen[0][1]["timeout"] == plugins.PLUGIN_CLONE_TIMEOUT
