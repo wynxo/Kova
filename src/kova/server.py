@@ -925,7 +925,7 @@ def create_app(
         async def watch_disconnect() -> None:
             """Notice a closed client even while the agent is not emitting events."""
             nonlocal stream_connected
-            while stream_connected and not task.done():
+            while stream_connected:
                 if await request.is_disconnected():
                     stream_connected = False
                     if group_turn_events.get(chat_id) is queue:
@@ -940,7 +940,6 @@ def create_app(
                 await asyncio.sleep(0.05)
 
         disconnect_watcher = asyncio.create_task(watch_disconnect())
-        task.add_done_callback(lambda _done: disconnect_watcher.cancel())
         app.state.turns.add(task)
         tasks = app.state.chat_turns.setdefault(chat_id, set())
         tasks.add(task)
