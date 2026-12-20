@@ -1847,6 +1847,8 @@
             body.insertBefore(reviewCard({id: event.checkpoint_id, label: event.label, live: true,
                                           files: event.files || [], skipped: event.skipped || []}), activity);
           }
+        } else if (kind === 'tool_output') {
+          toolGroup?.output(event);
         } else if (kind === 'tool_result') {
           toolGroup?.result(event);
           current = null; activity.hidden = false; activityText.textContent = 'Working…'; activity.dataset.step = 'tool';
