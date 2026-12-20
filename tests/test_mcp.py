@@ -100,7 +100,7 @@ def test_stdio_lists_every_page_and_calls_tools(manager):
     assert run(tools, "fake__add", {"a": 2, "b": 3}) == '{"sum": 5}'
     assert run(tools, "fake__env") == "secret-value"
     # A server-to-client request (ping) in the middle of a call is answered.
-    assert run(tools, "fake__ask_ping_x") == "pong"
+    assert run(tools, mcp.tool_name("fake", "ask.ping/x")) == "pong"
     with pytest.raises(ToolError, match="failed on purpose"):
         run(tools, "fake__fail")
     status = made.status()[0]
