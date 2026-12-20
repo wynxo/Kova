@@ -105,6 +105,34 @@ def test_stdio_lists_every_page_and_calls_tools(manager):
     assert "secret-value" not in repr(status)
 
 
+
+def test_tools_list_changed_refreshes_manager_cache():
+    server = stdio()
+    made = mcp.McpManager()
+    client = mcp.McpClient(server)
+    refreshed = threading.Event()
+    old_tool = {"name": "old_tool", "inputSchema": {"type": "object"}}
+    new_tool = {"name": "new_tool", "inputSchema": {"type": "object"}}
+    made._servers = [server]
+    made._clients[server.name] = client
+    made._keys[server.name] = mcp._connection_key(server)
+    made._tools[server.name] = [old_tool]
+
+    def list_tools(timeout):
+        refreshed.set()
+        return [new_tool]
+
+    client.list_tools = list_tools
+    client._tools_changed = lambda: made._refresh_tools(server.name, client, 1)
+    try:
+        client._on_message(None, {"jsonrpc": "2.0",
+                                  "method": "notifications/tools/list_changed"})
+        assert refreshed.wait(2), "list_changed did not trigger a background refresh"
+        assert [tool.name for tool in made.tools()] == [mcp.tool_name("fake", "new_tool")]
+    finally:
+        made.close()
+
+
 def test_stdio_server_restarts_after_a_crash(manager):
     made = manager(stdio())
     tools = made.tools()
