@@ -13,6 +13,7 @@ a future build swap in a compiled backend without touching the server.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,7 @@ from pathlib import Path
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 #: Longest clip accepted, in seconds.
 MAX_SECONDS = 60
+TTS_TIMEOUT = 30
 PROBE_TIMEOUT = 15
 CONVERSION_TIMEOUT = 30
 TRANSCRIPTION_TIMEOUT = 300
@@ -191,7 +193,7 @@ def build_transcriber(config) -> Transcriber | None:
 
 
 class LocalTTS:
-    """espeak-ng text-to-speech; returns the path to the WAV it writes."""
+    """espeak-ng text-to-speech; returned WAV ownership passes to the caller."""
 
     backend = "espeak-ng"
 
@@ -201,20 +203,29 @@ class LocalTTS:
             raise TranscriptionError("espeak-ng is not installed.")
 
     def speak(self, text: str) -> Path:
+        """Create a persistent WAV; the caller owns and must unlink the returned file."""
         voice = self.voice or "en"
         text = " ".join(text.split())[:500]
-        with tempfile.TemporaryDirectory(prefix="kova-voice-") as tmp:
-            out = Path(tmp) / "out.wav"
+        fd, raw_path = tempfile.mkstemp(prefix="kova-tts-", suffix=".wav")
+        os.close(fd)
+        out = Path(raw_path)
+        try:
             try:
-                subprocess.run(
+                completed = subprocess.run(
                     ["espeak-ng", "-v", voice, "-w", str(out), text],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=TTS_TIMEOUT, check=False,
                 )
             except FileNotFoundError as exc:
                 raise TranscriptionError("espeak-ng is not installed.") from exc
-            if not out.exists():
+            except subprocess.TimeoutExpired as exc:
+                raise TranscriptionError("Speech synthesis timed out.") from exc
+            if completed.returncode != 0 or not out.is_file() or out.stat().st_size < 44:
                 raise TranscriptionError("Speech synthesis failed.")
             return out
+        except Exception:
+            out.unlink(missing_ok=True)
+            raise
 
 
 def build_tts(config) -> TTSBackend | None:

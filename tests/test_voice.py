@@ -86,3 +86,38 @@ def test_format_audio_times_out_when_probe_hangs(monkeypatch):
     monkeypatch.setattr(voice.subprocess, "run", run)
     with pytest.raises(voice.TranscriptionError, match="inspection timed out"):
         voice.format_audio(b"opus-bytes", "webm")
+
+
+def test_local_tts_returns_audio_that_survives_the_call(monkeypatch):
+    monkeypatch.setattr(voice, "_which", lambda *names: "/usr/bin/" + names[0])
+
+    def run(cmd, **kwargs):
+        Path(cmd[cmd.index("-w") + 1]).write_bytes(b"RIFF" + b"\0" * 60)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(voice.subprocess, "run", run)
+    path = voice.LocalTTS().speak("hello")
+    try:
+        assert path.is_file()
+        assert path.read_bytes().startswith(b"RIFF")
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_local_tts_rejects_nonzero_exit(monkeypatch):
+    monkeypatch.setattr(voice, "_which", lambda *names: "/usr/bin/" + names[0])
+    monkeypatch.setattr(voice.subprocess, "run",
+                        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 1))
+    with pytest.raises(voice.TranscriptionError, match="Speech synthesis failed"):
+        voice.LocalTTS().speak("hello")
+
+
+def test_local_tts_times_out(monkeypatch):
+    monkeypatch.setattr(voice, "_which", lambda *names: "/usr/bin/" + names[0])
+
+    def run(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, timeout=voice.TTS_TIMEOUT)
+
+    monkeypatch.setattr(voice.subprocess, "run", run)
+    with pytest.raises(voice.TranscriptionError, match="timed out"):
+        voice.LocalTTS().speak("hello")
