@@ -60,6 +60,8 @@ MAX_PROMPT = 2_000
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #: The largest image Kova accepts back from a server.
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
+# JSON/base64 overhead plus a small allowance for response metadata.
+MAX_IMAGE_RESPONSE_BYTES = ((MAX_IMAGE_BYTES + 2) // 3) * 4 + 64 * 1024
 #: The folder inside Kova Files where pictures are saved.
 IMAGES_FOLDER = "Images"
 _NAME = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[a-z0-9-]{1,40}(-[0-9]+)?\.png\Z")
@@ -608,6 +610,41 @@ def parse_size(size: str | None, allowed: tuple[str, ...]) -> tuple[int, int]:
     return int(width), int(height)
 
 
+async def _read_image_response(response: httpx.Response) -> bytes:
+    """Read one image response with a hard cap before JSON/base64 decoding."""
+    if response.status_code != 200:
+        raise ImageGenError(f"The image server answered HTTP {response.status_code}.")
+    declared = response.headers.get("content-length")
+    if declared is not None:
+        try:
+            declared_bytes = int(declared)
+        except ValueError:
+            raise ImageGenError("The image server sent an invalid response length.") from None
+        if declared_bytes < 0 or declared_bytes > MAX_IMAGE_RESPONSE_BYTES:
+            raise ImageGenError("The image server response is too large.")
+
+    payload = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(payload) + len(chunk) > MAX_IMAGE_RESPONSE_BYTES:
+            raise ImageGenError("The image server response is too large.")
+        payload.extend(chunk)
+    try:
+        body = json.loads(payload)
+        items = body.get("data") if isinstance(body, dict) else None
+        encoded = items[0].get("b64_json") if items and isinstance(items[0], dict) else None
+        if not isinstance(encoded, str):
+            raise ImageGenError("The image server sent no picture (it must answer with b64_json).")
+        # Reject before allocating the decoded copy.
+        if len(encoded) > ((MAX_IMAGE_BYTES + 2) // 3) * 4:
+            raise ImageGenError("The image server did not send a PNG picture.")
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        raise ImageGenError("The image server sent an invalid image response.") from None
+    if not data.startswith(PNG_MAGIC) or len(data) > MAX_IMAGE_BYTES:
+        raise ImageGenError("The image server did not send a PNG picture.")
+    return data
+
+
 async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str | None = None,
                    seed: int | None = None, steps: int | None = None,
                    negative: str | None = None) -> dict:
@@ -647,15 +684,10 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
                 url = await engine.url_for(model_label)
             async with egress.AsyncClient(transport=engine.transport,
                                           timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=10)) as client:
-                response = await client.post(url + "/v1/images/generations", json={
-                    "prompt": body_prompt, "n": 1, "size": f"{width}x{height}", "output_format": "png"})
-            if response.status_code != 200:
-                raise ImageGenError(f"The image server answered HTTP {response.status_code}.")
-            items = response.json().get("data") or []
-            encoded = items[0].get("b64_json") if items and isinstance(items[0], dict) else None
-            if not isinstance(encoded, str):
-                raise ImageGenError("The image server sent no picture (it must answer with b64_json).")
-            data = base64.b64decode(encoded, validate=True)
+                async with client.stream("POST", url + "/v1/images/generations", json={
+                        "prompt": body_prompt, "n": 1, "size": f"{width}x{height}",
+                        "output_format": "png"}) as response:
+                    data = await _read_image_response(response)
         except egress.LocalOnlyError as exc:
             raise ImageGenError(str(exc)) from None
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
