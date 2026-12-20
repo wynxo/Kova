@@ -187,6 +187,30 @@ def build_system_prompt(now: datetime, tool_names: list[str], memories: list[Not
 MAX_TOOL_RESULT_CHARS = 32_000
 
 
+def bound_run_command_result(result: str, limit: int = MAX_TOOL_RESULT_CHARS) -> str:
+    """Bound serialized run_command output without corrupting its JSON envelope."""
+    try:
+        payload = json.loads(result)
+    except (TypeError, ValueError):
+        return result[:limit] + ('\\n[truncated]' if len(result) > limit else '')
+    if not isinstance(payload, dict) or not isinstance(payload.get('output'), str):
+        return result[:limit] + ('\\n[truncated]' if len(result) > limit else '')
+    output = payload['output']
+    encoded = json.dumps(payload, ensure_ascii=False)
+    if len(encoded) <= limit:
+        return encoded
+    payload['truncated'] = True
+    keep = len(output)
+    while keep:
+        keep = max(0, keep - max(1, len(encoded) - limit))
+        payload['output'] = output[:keep]
+        encoded = json.dumps(payload, ensure_ascii=False)
+        if len(encoded) <= limit:
+            return encoded
+    payload['output'] = ''
+    return json.dumps(payload, ensure_ascii=False)[:limit]
+
+
 def derive_title(text: str, limit: int = 40) -> str:
     """A short chat title from the first user message, cut at a word boundary."""
     words = text.split()
@@ -1106,6 +1130,8 @@ class Agent:
                     if name == delegation.NAME and index not in delegated_started:
                         yield {'type': 'tool_call', 'id': call['id'], 'name': name, 'args': args}
                     result = str(result)
+                    if name == 'run_command':
+                        result = bound_run_command_result(result)
                     full_output = result
                     if name != 'run_command' and len(result) > MAX_TOOL_RESULT_CHARS:
                         result = result[:MAX_TOOL_RESULT_CHARS] + '\n[truncated]'
