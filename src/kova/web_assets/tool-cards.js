@@ -79,7 +79,8 @@ const KovaToolCards = (() => {
     summary.onclick = () => show(!expanded, true);
 
     function groupStatus() {
-      if (tools.some(tool => tool.status === 'running')) return 'running';
+      if (tools.length && tools.every(tool => tool.status === 'draft')) return 'draft';
+      if (tools.some(tool => tool.status === 'running' || tool.status === 'draft')) return 'running';
       if (tools.some(tool => tool.status === 'failed')) return 'failed';
       return tools.every(tool => tool.status === 'ok') ? 'ok' : 'unknown';
     }
@@ -92,7 +93,7 @@ const KovaToolCards = (() => {
       const failed = tools.filter(tool => tool.status === 'failed').length;
       const elapsed = saved ? null : tools.reduce((total, tool) => total + (tool.end ?? now()) - tool.start, 0);
       const count = `${tools.length} tool${tools.length === 1 ? '' : 's'}`;
-      const verb = status === 'running' ? 'Running' : 'Ran';
+      const verb = status === 'draft' ? 'Preparing' : status === 'running' ? 'Running' : 'Ran';
       paintMark(summaryMark, status);
       summaryText.textContent = `${verb} ${count} · ${duration(elapsed)}${failed ? ` · ${failed} failed` : ''}`;
     }
@@ -111,7 +112,9 @@ const KovaToolCards = (() => {
       const chevron = node('span', 'icon i-chevron-right tool-card-chevron');
       chevron.setAttribute('aria-hidden', 'true');
       title.append(mark, label);
-      if (event.hint) title.append(node('span', 'tool-card-hint', event.hint));
+      const hintNode = event.hint ? node('span', 'tool-card-hint', event.hint) : null;
+      if (hintNode) title.append(hintNode);
+      if (event.preview) title.append(node('span', 'tool-card-draft-label', 'Draft · not executed'));
       title.append(status, time, chevron);
 
       const body = node('div', 'tool-card-body');
@@ -124,13 +127,55 @@ const KovaToolCards = (() => {
         step.classList.toggle('open', open);
       };
       const args = typeof event.args === 'string' ? event.args : JSON.stringify(event.args ?? {}, null, 2);
-      if (args && args !== '{}' && args !== 'null') body.append(node('pre', 'tool-card-input', args));
+      const argsNode = args && args !== '{}' && args !== 'null' ? node('pre', 'tool-card-input', args) : null;
+      if (argsNode) body.append(argsNode);
 
       step.append(title, body);
-      const tool = {name: event.name, id: event.id, start: now(), end: null,
-                    status: saved ? 'unknown' : 'running', body, title, statusNode: status, time, step, mark};
+      if (event.preview) step.classList.add('draft');
+      const tool = {name: event.name, id: event.id, index: event.index, start: now(), end: null,
+                    status: saved ? 'unknown' : event.preview ? 'draft' : 'running', body, title, label, hintNode,
+                    statusNode: status, time, step, mark, argsNode};
       tools.push(tool); rows.append(step);
       if (!saved && !touched) show(true);
+      refresh();
+      return tool;
+    }
+    function preview(event) {
+      const key = event.id || null;
+      let tool = tools.find(item => item.status === 'draft' &&
+        (key && item.id === key || !key && item.index === event.index));
+      if (!tool) return add({...event, args: event.arguments || '', preview: true,
+                             hint: 'Receiving arguments…'});
+      tool.name = event.name || tool.name;
+      tool.id = event.id || tool.id;
+      tool.index = event.index;
+      tool.label.textContent = event.label || titleCase(tool.name);
+      if (tool.argsNode) tool.argsNode.textContent = event.arguments || '';
+      else if (event.arguments) {
+        tool.argsNode = node('pre', 'tool-card-input', event.arguments);
+        tool.body.prepend(tool.argsNode);
+      }
+      refresh();
+      return tool;
+    }
+    function complete(event) {
+      const tool = tools.find(item => item.status === 'draft' &&
+        (event.id && item.id === event.id || Number.isInteger(event.index) && item.index === event.index));
+      if (!tool) return add(event);
+      tool.name = event.name || tool.name;
+      tool.id = event.id || tool.id;
+      tool.label.textContent = event.label || titleCase(tool.name);
+      const args = typeof event.args === 'string' ? event.args : JSON.stringify(event.args ?? {}, null, 2);
+      if (tool.argsNode) tool.argsNode.textContent = args;
+      else if (args && args !== '{}' && args !== 'null') {
+        tool.argsNode = node('pre', 'tool-card-input', args);
+        tool.body.prepend(tool.argsNode);
+      }
+      if (tool.hintNode) tool.hintNode.textContent = event.hint || '';
+      tool.step.querySelector('.tool-card-draft-label')?.remove();
+      tool.step.classList.remove('draft');
+      tool.status = 'running';
+      tool.statusNode.textContent = STATUS.running;
       refresh();
       return tool;
     }
@@ -215,7 +260,7 @@ const KovaToolCards = (() => {
       // A turn that ends folds its tools away, unless the reader opened them.
       if (!touched) show(false);
     }
-    return {node: card, add, result, enableFileReview, finish};
+    return {node: card, add, preview, complete, result, enableFileReview, finish};
   }
   return {create, duration};
 })();
