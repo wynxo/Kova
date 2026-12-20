@@ -1,6 +1,8 @@
 import json
 import sqlite3
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -23,6 +25,26 @@ SAMPLE_TOOL_CALLS = [
         },
     }
 ]
+
+
+
+def test_concurrent_store_initialization_serializes_schema_migrations(tmp_path):
+    path = tmp_path / "shared.db"
+    gate = threading.Barrier(2)
+
+    def open_store():
+        gate.wait()
+        return Store(path)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        stores = list(pool.map(lambda _: open_store(), range(2)))
+    try:
+        for opened in stores:
+            columns = {row["name"] for row in opened._conn.execute("PRAGMA table_info(messages)")}
+            assert {"prompt_tokens", "completion_tokens", "usage_estimated"} <= columns
+    finally:
+        for opened in stores:
+            opened._conn.close()
 
 
 def test_chat_roundtrip(store):
