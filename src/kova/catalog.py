@@ -360,6 +360,8 @@ def _write_archive_member(stream, destination: Path, *, name: str, declared_size
     """Stream one regular archive member without exceeding extraction budgets."""
     if declared_size < 0 or declared_size > MAX_ARCHIVE_FILE_BYTES:
         raise CatalogError(f"Archive member exceeds the {MAX_ARCHIVE_FILE_BYTES}-byte limit: {name}")
+    if total_size + declared_size > MAX_ARCHIVE_TOTAL_BYTES:
+        raise CatalogError(f"Archive exceeds the {MAX_ARCHIVE_TOTAL_BYTES}-byte expanded size limit")
     written = 0
     with destination.open("wb") as output:
         while True:
