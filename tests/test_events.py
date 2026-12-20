@@ -18,6 +18,23 @@ def test_publish_fans_out_to_every_subscriber():
     assert q2.get_nowait() == event
 
 
+
+def test_slow_subscriber_queue_is_bounded_and_keeps_newest_events():
+    bus = EventBus(max_queue_size=2)
+    queue = bus.subscribe()
+    for number in range(5):
+        bus.publish({"number": number})
+    assert queue.maxsize == 2
+    assert queue.qsize() == 2
+    assert queue.get_nowait() == {"number": 3}
+    assert queue.get_nowait() == {"number": 4}
+
+
+def test_event_bus_rejects_an_unbounded_queue_configuration():
+    with pytest.raises(ValueError, match="positive"):
+        EventBus(max_queue_size=0)
+
+
 def test_unsubscribe_stops_delivery():
     bus = EventBus()
     queue = bus.subscribe()
