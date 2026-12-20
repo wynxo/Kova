@@ -46,6 +46,7 @@ MANIFEST = "kova-plugin.toml"
 STATE_FILE = ".kova-plugin.json"
 #: The permission rules file plugins' default rules are merged into.
 RULES_FILE = "permission-rules.json"
+PLUGIN_CLONE_TIMEOUT = 120
 
 #: A plugin name is a filesystem-safe slug: lowercase word, dots/dashes allowed.
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -488,9 +489,14 @@ def _looks_like_git(source: str) -> bool:
 def _clone(url: str, destination: Path) -> Path:
     from kova.egress import check_external_process
     check_external_process()
-    result = subprocess.run(
-        ["git", "clone", "--depth", "1", "--", url, str(destination)],
-        capture_output=True, text=True)
+    try:
+        result = subprocess.run(
+            ["git", "clone", "--depth", "1", "--", url, str(destination)],
+            capture_output=True, text=True, timeout=PLUGIN_CLONE_TIMEOUT)
+    except FileNotFoundError as exc:
+        raise PluginError("Git is not installed; install Git to use remote plugins.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise PluginError(f"Cloning {url} timed out after {PLUGIN_CLONE_TIMEOUT} seconds.") from exc
     if result.returncode != 0:
         raise PluginError(f"Could not clone {url}: {result.stderr.strip() or 'git clone failed'}")
     return destination
