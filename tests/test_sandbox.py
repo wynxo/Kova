@@ -12,6 +12,7 @@ import pytest
 
 from kova import sandbox
 from kova.permissions import needs_approval
+from kova.tools import core
 from kova.tools.commands import run_command
 
 
@@ -38,6 +39,8 @@ def test_wrap_points_at_this_interpreter(monkeypatch):
     wrapped = sandbox.wrap(["bash", "-c", "true"], Path("/tmp"))
     assert wrapped[:2] == [sandbox.sys.executable, "-m"]
     assert wrapped[-3:] == ["bash", "-c", "true"]
+    strict = sandbox.wrap(["bash", "-c", "true"], Path("/tmp"), strict=True)
+    assert "--strict" in strict
 
 
 def test_writable_roots_include_the_working_folder(tmp_path):
@@ -82,8 +85,8 @@ async def test_sandbox_cannot_read_outside_the_working_folder(tmp_path):
 
 
 async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
-    if not sandbox.available():
-        pytest.skip("Required Linux confinement is not available")
+    if not sandbox.available(strict=True):
+        pytest.skip("Required strict Linux confinement is not available")
     import socket
 
     work = tmp_path / "work"
@@ -99,7 +102,7 @@ async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
         )
         udp = await run_command(
             f"{shlex.quote(sys.executable)} -c \"import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', 9))\"",
-            work, sandboxed=True,
+            work, sandboxed=True, strict_sandbox=True,
         )
         assert not tcp["ok"]
         assert not udp["ok"]
@@ -175,3 +178,18 @@ async def test_launcher_setup_failure_does_not_run_command(tmp_path, monkeypatch
     assert result["exit_code"] == 125
     assert "could not be established" in result["error"]
     assert not marker.exists()
+
+
+async def test_explicit_approval_keeps_the_legacy_sandbox(monkeypatch, tmp_path):
+    calls = []
+
+    async def fake_run_command(command, cwd, timeout=60, sandboxed=False, strict_sandbox=False):
+        calls.append((sandboxed, strict_sandbox))
+        return {"ok": True}
+
+    monkeypatch.setattr(core, "run_command", fake_run_command)
+    tool = next(item for item in core.tools(tmp_path, sandboxed=True, strict_sandbox=True)
+                if item.name == "run_command")
+    await tool.run({"command": "echo automatic"})
+    await tool.run({"command": "echo approved", "_approved": True})
+    assert calls == [(True, True), (True, False)]
