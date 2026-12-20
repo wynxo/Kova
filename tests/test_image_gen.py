@@ -127,6 +127,41 @@ def test_a_model_that_does_not_fit_is_refused_before_downloading(tmp_path):
         asyncio.run(drain(image_gen.install_model(cfg, "z-image-turbo-q8", profile(4, ram=64))))
 
 
+# -- transactional image saves ----------------------------------------------------
+
+
+def test_save_removes_partial_image_when_sidecar_commit_fails(tmp_path, monkeypatch):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    original_replace = image_gen.os.replace
+    calls = 0
+
+    def fail_second_replace(source, destination):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("simulated sidecar failure")
+        return original_replace(source, destination)
+
+    monkeypatch.setattr(image_gen.os, "replace", fail_second_replace)
+    with pytest.raises(image_gen.ImageGenError, match="could not be saved"):
+        image_gen._save(cfg, image_gen.PNG_MAGIC + b"fixture", {"prompt": "atomic save"})
+    folder = image_gen.output_dir(cfg)
+    assert list(folder.glob("*.png")) == []
+    assert list(folder.glob("*.json")) == []
+    assert list(folder.glob(".*.part")) == []
+
+
+def test_save_writes_picture_and_sidecar(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    row = image_gen._save(cfg, image_gen.PNG_MAGIC + b"fixture", {"prompt": "atomic save"})
+    picture = image_gen.image_path(cfg, row["name"])
+    sidecar = image_gen.output_dir(cfg) / (row["name"][:-4] + ".json")
+    assert picture and picture.read_bytes() == image_gen.PNG_MAGIC + b"fixture"
+    assert json.loads(sidecar.read_text(encoding="utf-8"))["prompt"] == "atomic save"
+
+
 # -- the engine and generating ----------------------------------------------------
 
 @pytest.fixture
