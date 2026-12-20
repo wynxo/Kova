@@ -845,7 +845,7 @@ def create_app(
             model = entry.name
         return {"model": model, "reasoning_effort": effort}
 
-    def turn_stream(chat_id: str, text: str, *, model: str | None,
+    def turn_stream(chat_id: str, text: str, *, request: Request, model: str | None,
                     attachments: list[str], capabilities: frozenset[str] | None,
                     record_user: bool = True, turn_id: str | None = None,
                     variant: int | None = None,
@@ -921,6 +921,26 @@ def create_app(
                     enqueue(None)
 
         task = asyncio.create_task(run_turn())
+
+        async def watch_disconnect() -> None:
+            """Notice a closed client even while the agent is not emitting events."""
+            nonlocal stream_connected
+            while stream_connected and not task.done():
+                if await request.is_disconnected():
+                    stream_connected = False
+                    if group_turn_events.get(chat_id) is queue:
+                        group_turn_events.pop(chat_id, None)
+                    while True:
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    queue.put_nowait(None)  # wake drain() if it is waiting on an empty queue
+                    return
+                await asyncio.sleep(0.05)
+
+        disconnect_watcher = asyncio.create_task(watch_disconnect())
+        task.add_done_callback(lambda _done: disconnect_watcher.cancel())
         app.state.turns.add(task)
         tasks = app.state.chat_turns.setdefault(chat_id, set())
         tasks.add(task)
@@ -1697,7 +1717,7 @@ def create_app(
                 group_settings.validate({"answer": body.answer})
             except group_settings.SettingsError as exc:
                 raise HTTPException(422, f"Invalid answer override: {exc}") from None
-        return turn_stream(chat_id, body.text, model=body.model, attachments=body.attachments,
+        return turn_stream(chat_id, body.text, request=request, model=body.model, attachments=body.attachments,
                            capabilities=capabilities, answer=body.answer)
 
     def validate_turn_model(chat: dict, model: str | None, attachments: list[str]) -> None:
@@ -1750,7 +1770,7 @@ def create_app(
             turn_id, variant = started
             capabilities = pairing.narrow(pairing.request_capabilities(request),
                                           app.state.store.chat_capabilities(chat_id))
-        return turn_stream(chat_id, message["content"], model=model, attachments=message["attachments"],
+        return turn_stream(chat_id, message["content"], request=request, model=model, attachments=message["attachments"],
                            capabilities=capabilities, turn_id=turn_id, variant=variant)
 
 
@@ -1777,7 +1797,7 @@ def create_app(
         wrote_in(chat_id, request)
         capabilities = pairing.narrow(pairing.request_capabilities(request),
                                       app.state.store.chat_capabilities(chat_id))
-        return turn_stream(chat_id, body.text, model=None, attachments=message["attachments"],
+        return turn_stream(chat_id, body.text, request=request, model=None, attachments=message["attachments"],
                            capabilities=capabilities, turn_id=turn_id, variant=variant)
 
     @api.post("/chats/{chat_id}/alternatives")
