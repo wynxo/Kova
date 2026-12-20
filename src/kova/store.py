@@ -373,6 +373,11 @@ class Store:
             );
             """
         )
+        # Serialize schema inspection and ALTER TABLE operations across
+        # concurrent Store instances sharing this database. Without the write
+        # reservation, two initializers can both observe a missing column and
+        # race to add it, producing "duplicate column name".
+        self._conn.execute("BEGIN IMMEDIATE")
         # Older databases predate message timestamps; add and backfill them so
         # ``list_chats`` can show when a chat was last used.
         columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(attachments)")}
