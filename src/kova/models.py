@@ -205,12 +205,10 @@ class ModelClient:
                         if tools and response.status_code in (400, 422) and 'tool' in body and any(
                             word in body for word in ('not supported', 'unsupported', 'does not support')
                         ):
-                            # Retry with the already-scanned copy: re-scanning the
-                            # original here would re-emit the privacy event for the
-                            # same turn.
-                            async for event in self.stream(request_messages, tools=None):
-                                yield event
-                            return
+                            raise ModelError(
+                                "This model endpoint does not support tool calling. "
+                                "Choose a tool-capable model/provider; Kova did not retry without tools."
+                            )
                         hint = {
                             401: 'Check your API key or sign in again with kova setup.',
                             403: 'Check provider access or sign in again with kova setup.',
