@@ -534,19 +534,16 @@ def install(source: str | Path, home: Path | None = None, *,
         parent.mkdir(parents=True, exist_ok=True)
         staging_root = Path(tempfile.mkdtemp(prefix=f".{plugin.name}-install-", dir=parent))
         staged = staging_root / "plugin"
-        installed_target = False
         try:
             _copy_tree(manifest_dir, staged)
             _write_state(staged, enabled=True, source=source_label or spec, version=plugin.version)
             parse_manifest(staged)  # validate the completed copy before publishing it
             os.replace(staged, target)
-            installed_target = True
             try:
                 _sync_rules(home, plugin.name, plugin_rules(plugin))
                 return parse_manifest(target)
             except Exception:
                 shutil.rmtree(target, ignore_errors=True)
-                installed_target = False
                 raise
         finally:
             shutil.rmtree(staging_root, ignore_errors=True)
