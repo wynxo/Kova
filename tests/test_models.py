@@ -109,8 +109,8 @@ async def test_explicit_completion_accepts_done_or_finish_reason(entry, terminal
 
 async def test_content_filter_finish_reason_is_not_successful_completion(entry):
     wire = (
-        'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial answer"}, "finish_reason": None}]}) + '\\n\\n'
-        + 'data: ' + json.dumps({"choices": [{"delta": {}, "finish_reason": "content_filter"}]}) + '\\n\\n'
+        'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial answer"}, "finish_reason": None}]}) + '\n\n'
+        + 'data: ' + json.dumps({"choices": [{"delta": {}, "finish_reason": "content_filter"}]}) + '\n\n'
     )
     transport = httpx.MockTransport(lambda request: httpx.Response(200, text=wire))
     events = []
@@ -122,8 +122,8 @@ async def test_content_filter_finish_reason_is_not_successful_completion(entry):
 
 async def test_length_finish_reason_is_not_successful_completion(entry):
     wire = (
-        'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial"}, "finish_reason": None}]}) + '\\n\\n'
-        + 'data: ' + json.dumps({"choices": [{"delta": {}, "finish_reason": "length"}]}) + '\\n\\n'
+        'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial"}, "finish_reason": None}]}) + '\n\n'
+        + 'data: ' + json.dumps({"choices": [{"delta": {}, "finish_reason": "length"}]}) + '\n\n'
     )
     transport = httpx.MockTransport(lambda request: httpx.Response(200, text=wire))
     events = []
