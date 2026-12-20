@@ -397,6 +397,9 @@ class McpClient:
         self._ids = iter(range(1, 1 << 62))
         self._starts: collections.deque[float] = collections.deque(maxlen=MAX_RESTARTS)
         self._closed = False
+        # Set by McpManager; notifications are delivered on the transport reader
+        # thread, so refresh work is always dispatched to a separate thread.
+        self._tools_changed: Callable[[], None] | None = None
 
     # -- connection ---------------------------------------------------------------
     def _connect(self, timeout: float) -> _Stdio | _Http:
@@ -450,7 +453,10 @@ class McpClient:
     def _on_message(self, link: _Stdio | _Http, message: dict) -> None:
         """Server-to-client requests: answer ping, decline everything else."""
         if "id" not in message or "method" not in message:
-            return  # notifications such as tools/list_changed apply on reload
+            if message.get("method") == "notifications/tools/list_changed" and self._tools_changed:
+                threading.Thread(target=self._tools_changed, daemon=True,
+                                 name=f"mcp-tools-refresh-{self.server.name}").start()
+            return
         if message["method"] == "ping":
             reply: dict = {"jsonrpc": "2.0", "id": message["id"], "result": {}}
         else:
@@ -633,6 +639,7 @@ class McpManager:
 
         def connect(server: McpServer) -> tuple[McpServer, McpClient | None, list[dict], str]:
             client = McpClient(server, self._workdir(server), http_transport=self.http_transport)
+            client._tools_changed = lambda: self._refresh_tools(server.name, client, timeout)
             with self._lock:
                 if self._closed:
                     return server, None, [], f"{server.name}: Kova is shutting down"
@@ -664,6 +671,28 @@ class McpManager:
                     self._clients[server.name] = client
                     self._keys[server.name] = _connection_key(server)
                     self._tools[server.name] = tools
+
+    def _refresh_tools(self, name: str, client: McpClient, timeout: float) -> None:
+        """Refresh one server's cached tools after tools/list_changed."""
+        try:
+            tools = client.list_tools(timeout)
+            error = None
+        except McpError as exc:
+            tools = []
+            error = str(exc)
+        with self._lock:
+            current = self._clients.get(name)
+            configured = next((server for server in self._servers
+                               if server.name == name and server.enabled), None)
+            if (self._closed or current is not client or configured is None
+                    or self._keys.get(name) != _connection_key(configured)):
+                return
+            # A failed refresh must not leave removed/stale tools callable.
+            self._tools[name] = tools
+            if error:
+                self._errors[name] = error
+            else:
+                self._errors.pop(name, None)
 
     def client(self, name: str) -> McpClient:
         with self._lock:
