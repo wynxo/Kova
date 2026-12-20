@@ -284,15 +284,48 @@ def test_file_session_preview_is_bounded_and_never_writes(tmp_path):
     root = tmp_path / "project"
     root.mkdir()
     target = root / "notes.txt"
-    target.write_text("before\n")
+    target.write_text("before\\n")
     files = FileSession(root)
     prepared = files.prepare("edit_file", {"path": "notes.txt"})
     diff = files.preview("edit_file", {
         "path": "notes.txt", "old_text": "before", "new_text": "after"
     }, prepared)
     assert diff and "-before" in diff and "+after" in diff
-# Preview is observational: the original bytes stay on disk until the tool runs.
-    assert target.read_text() == "before\n", "preview must not apply the proposed edit"
+    # Preview is observational: the original bytes stay on disk until the tool runs.
+    assert target.read_text() == "before\\n", "preview must not apply the proposed edit"
     assert files.preview("edit_file", {
         "path": "notes.txt", "old_text": "missing", "new_text": "after"
     }, prepared) is None
+
+
+def test_file_session_preview_handles_new_files_and_rejects_ambiguous_edits(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    files = FileSession(root)
+    new_file = root / "new.txt"
+    prepared = files.prepare("write_file", {"path": "new.txt"})
+    diff = files.preview("write_file", {"path": "new.txt", "content": "hello\\n"}, prepared)
+    assert diff and "/dev/null" in diff and "+hello" in diff
+    assert not new_file.exists(), "previewing a new file must not create it"
+
+    target = root / "repeated.txt"
+    target.write_text("same\\nsame\\n")
+    repeated = files.prepare("edit_file", {"path": "repeated.txt"})
+    assert files.preview("edit_file", {
+        "path": "repeated.txt", "old_text": "same", "new_text": "changed"
+    }, repeated) is None, "ambiguous single replacements must not show a misleading diff"
+
+
+def test_file_session_preview_skips_binary_and_oversized_files(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    files = FileSession(root)
+    binary = root / "binary.dat"
+    binary.write_bytes(b"header\\x00payload")
+    prepared = files.prepare("write_file", {"path": "binary.dat"})
+    assert files.preview("write_file", {"path": "binary.dat", "content": "text"}, prepared) is None
+
+    large = root / "large.txt"
+    large.write_bytes(b"x" * 200_001)
+    prepared = files.prepare("write_file", {"path": "large.txt"})
+    assert files.preview("write_file", {"path": "large.txt", "content": "text"}, prepared) is None
