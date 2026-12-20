@@ -497,7 +497,17 @@ def _clone(url: str, destination: Path) -> Path:
 
 
 def _copy_tree(source: Path, target: Path) -> None:
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns(
+    """Copy a plugin without dereferencing links outside its source tree."""
+    source = Path(source).resolve()
+    for current, directories, files in os.walk(source, followlinks=False):
+        for name in (*directories, *files):
+            path = Path(current) / name
+            if not path.is_symlink():
+                continue
+            link = Path(os.readlink(path))
+            if link.is_absolute() or not (path.parent / link).resolve().is_relative_to(source):
+                raise PluginError(f"Plugin symlink escapes its source directory: {path.relative_to(source)}")
+    shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(
         ".git", "__pycache__", ".venv", "*.pyc"))
 
 
