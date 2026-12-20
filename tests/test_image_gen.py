@@ -127,6 +127,41 @@ def test_a_model_that_does_not_fit_is_refused_before_downloading(tmp_path):
         asyncio.run(drain(image_gen.install_model(cfg, "z-image-turbo-q8", profile(4, ram=64))))
 
 
+# -- bounded image-server responses -----------------------------------------------
+
+
+def test_image_response_rejects_excessive_content_length(monkeypatch):
+    monkeypatch.setattr(image_gen, "MAX_IMAGE_RESPONSE_BYTES", 64)
+    response = httpx.Response(200, headers={"content-length": "65"}, content=b"{}")
+    with pytest.raises(image_gen.ImageGenError, match="too large"):
+        asyncio.run(image_gen._read_image_response(response))
+
+
+def test_image_response_caps_streamed_bytes_without_content_length(monkeypatch):
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"x" * 40
+            yield b"y" * 25
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(image_gen, "MAX_IMAGE_RESPONSE_BYTES", 64)
+    response = httpx.Response(200, stream=Chunks())
+    with pytest.raises(image_gen.ImageGenError, match="too large"):
+        asyncio.run(image_gen._read_image_response(response))
+
+
+def test_image_response_accepts_a_bounded_png_and_rejects_bad_base64():
+    png = image_gen.PNG_MAGIC + b"small fixture"
+    body = json.dumps({"data": [{"b64_json": __import__("base64").b64encode(png).decode()}]})
+    response = httpx.Response(200, content=body)
+    assert asyncio.run(image_gen._read_image_response(response)) == png
+    malformed = httpx.Response(200, json={"data": [{"b64_json": "not base64!"}]})
+    with pytest.raises(image_gen.ImageGenError, match="invalid image response"):
+        asyncio.run(image_gen._read_image_response(malformed))
+
+
 # -- the engine and generating ----------------------------------------------------
 
 @pytest.fixture
