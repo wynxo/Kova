@@ -76,6 +76,10 @@ BOT_CEILING = "manual"
 #: Downloads are small text bundles; anything bigger is refused.
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
 MAX_ARCHIVE_FILES = 2000
+#: Maximum expanded size of one archive member and the whole archive.
+MAX_ARCHIVE_FILE_BYTES = 10 * 1024 * 1024
+MAX_ARCHIVE_TOTAL_BYTES = 64 * 1024 * 1024
+ARCHIVE_CHUNK_BYTES = 64 * 1024
 INDEX_TIMEOUT = 8.0
 DOWNLOAD_TIMEOUT = 30.0
 
@@ -351,10 +355,36 @@ def _safe_member(name: str) -> str:
     return "/".join(parts)
 
 
+def _write_archive_member(stream, destination: Path, *, name: str, declared_size: int,
+                          total_size: int) -> int:
+    """Stream one regular archive member without exceeding extraction budgets."""
+    if declared_size < 0 or declared_size > MAX_ARCHIVE_FILE_BYTES:
+        raise CatalogError(f"Archive member exceeds the {MAX_ARCHIVE_FILE_BYTES}-byte limit: {name}")
+    if total_size + declared_size > MAX_ARCHIVE_TOTAL_BYTES:
+        raise CatalogError(f"Archive exceeds the {MAX_ARCHIVE_TOTAL_BYTES}-byte expanded size limit")
+    written = 0
+    with destination.open("wb") as output:
+        while True:
+            chunk = stream.read(ARCHIVE_CHUNK_BYTES)
+            if not chunk:
+                break
+            written += len(chunk)
+            total_size += len(chunk)
+            if written > MAX_ARCHIVE_FILE_BYTES:
+                raise CatalogError(f"Archive member exceeds the {MAX_ARCHIVE_FILE_BYTES}-byte limit: {name}")
+            if total_size > MAX_ARCHIVE_TOTAL_BYTES:
+                raise CatalogError(f"Archive exceeds the {MAX_ARCHIVE_TOTAL_BYTES}-byte expanded size limit")
+            output.write(chunk)
+    if written != declared_size:
+        raise CatalogError(f"Archive member has an unexpected size: {name}")
+    return total_size
+
+
 def _extract(data: bytes, url: str, target: Path) -> None:
     """Unpack a .tar.gz/.tgz/.zip into ``target``: regular files and folders only."""
     lowered = urlparse(url).path.lower() if _is_remote(url) else url.lower()
     count = 0
+    total_size = 0
     if lowered.endswith(".zip"):
         try:
             archive = zipfile.ZipFile(io.BytesIO(data))
@@ -374,7 +404,10 @@ def _extract(data: bytes, url: str, target: Path) -> None:
                     destination.mkdir(parents=True, exist_ok=True)
                     continue
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(archive.read(info))
+                with archive.open(info) as stream:
+                    total_size = _write_archive_member(
+                        stream, destination, name=name, declared_size=info.file_size,
+                        total_size=total_size)
         return
     if lowered.endswith((".tar.gz", ".tgz", ".tar")):
         try:
@@ -397,7 +430,10 @@ def _extract(data: bytes, url: str, target: Path) -> None:
                 if stream is None:
                     continue
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(stream.read())
+                with stream:
+                    total_size = _write_archive_member(
+                        stream, destination, name=name, declared_size=member.size,
+                        total_size=total_size)
         return
     raise CatalogError(f"A plugin source must be a .tar.gz, .tgz or .zip archive: {url}")
 

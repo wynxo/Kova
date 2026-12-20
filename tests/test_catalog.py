@@ -277,6 +277,42 @@ def test_zip_archives_install(tmp_path):
     assert catalog.install("demo", tmp_path, catalog=loaded, client=client) == "demo 0.1.0"
 
 
+@pytest.mark.parametrize("archive_kind", ["zip", "tar.gz"])
+def test_archives_enforce_per_file_and_total_expanded_size_limits(tmp_path, monkeypatch, archive_kind):
+    monkeypatch.setattr(catalog, "MAX_ARCHIVE_FILE_BYTES", 8)
+    monkeypatch.setattr(catalog, "MAX_ARCHIVE_TOTAL_BYTES", 10)
+    monkeypatch.setattr(catalog, "ARCHIVE_CHUNK_BYTES", 3)
+
+    def make_archive(files):
+        buffer = io.BytesIO()
+        if archive_kind == "zip":
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for name, content in files:
+                    archive.writestr(name, content)
+        else:
+            with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+                for name, content in files:
+                    info = tarfile.TarInfo(name)
+                    info.size = len(content)
+                    archive.addfile(info, io.BytesIO(content))
+        return buffer.getvalue()
+
+    suffix = ".zip" if archive_kind == "zip" else ".tar.gz"
+    oversized_file = make_archive([("demo/large.txt", b"x" * 9)])
+    target = tmp_path / "per-file"
+    target.mkdir()
+    with pytest.raises(catalog.CatalogError, match="member exceeds"):
+        catalog._extract(oversized_file, "https://catalog.example/archive" + suffix, target)
+    assert sum(path.stat().st_size for path in target.rglob("*") if path.is_file()) <= 8
+
+    oversized_total = make_archive([("demo/one.txt", b"a" * 6), ("demo/two.txt", b"b" * 6)])
+    target = tmp_path / "total"
+    target.mkdir()
+    with pytest.raises(catalog.CatalogError, match="expanded size limit"):
+        catalog._extract(oversized_total, "https://catalog.example/archive" + suffix, target)
+    assert sum(path.stat().st_size for path in target.rglob("*") if path.is_file()) <= 10
+
+
 def test_upgrade_replaces_an_older_version_and_keeps_the_source(tmp_path):
     old, new = tar_plugin("0.1.0"), tar_plugin("0.2.0")
     loaded, client = remote([entry(digest=sha(old))], {"demo-0.1.0.tar.gz": old})
