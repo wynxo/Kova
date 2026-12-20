@@ -375,7 +375,7 @@ def load_config(home: Path | None = None, *, read_only: bool = False) -> Config:
                  voice_stt=str(voice.get('stt') or 'local'),
                  voice_tts=str(voice.get('tts') or 'espeak-ng'),
                  voice_language=str(voice.get('language') or '') or None,
-                 voice_max_seconds=max(1, int(voice.get('max_seconds') or MAX_VOICE_SECONDS)),
+                 voice_max_seconds=min(MAX_VOICE_SECONDS, max(1, int(voice.get('max_seconds') or MAX_VOICE_SECONDS))),
                  groups_preset=str(groups.get('preset') or 'ask-one'))
     # Kept for inspection and for recreating a deleted file; ordinary saves
     # preserve unknown keys by editing the document that is already on disk.
