@@ -10,6 +10,7 @@ from kova.checkpoints import BlobStore, ChangeTracker, apply_restore, preview, r
 from kova.client import KovaClient, KovaError
 from kova.config import ensure_token, load_config
 from kova.server import create_app
+from kova.tools.core import FileSession
 from tests.fake_model import FakeModel, text, tool
 
 
@@ -276,3 +277,21 @@ def test_live_diff_is_tracked_and_turn_to_date(tmp_path):
     assert tracker.diff_for("../outside.txt") is None
     target.unlink()
     assert tracker.diff_for("example.txt")["status"] == "deleted"
+
+
+
+def test_file_session_preview_is_bounded_and_never_writes(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    target = root / "notes.txt"
+    target.write_text("before\\n")
+    files = FileSession(root)
+    prepared = files.prepare("edit_file", {"path": "notes.txt"})
+    diff = files.preview("edit_file", {
+        "path": "notes.txt", "old_text": "before", "new_text": "after"
+    }, prepared)
+    assert diff and "-before" in diff and "+after" in diff
+    assert target.read_text() == "before\\n", "preview must not apply the proposed edit"
+    assert files.preview("edit_file", {
+        "path": "notes.txt", "old_text": "missing", "new_text": "after"
+    }, prepared) is None
