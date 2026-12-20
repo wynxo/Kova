@@ -299,3 +299,13 @@ def test_app_js_posts_messages_through_the_toast_component() -> None:
     assert "severity: 'error'" in text, "errors ask the component for the sticky severity"
     assert "label: 'Undo'" in text, "the action button has no real user"
     assert "sticky: true" in text, "reminders must not expire"
+
+
+def test_app_routes_live_tool_output_to_command_cards() -> None:
+    app = APP_JS.read_text(encoding="utf-8")
+    cards = (ASSETS / "tool-cards.js").read_text(encoding="utf-8")
+    assert "kind === 'tool_output'" in app
+    assert "toolGroup?.output(event)" in app
+    assert "function output(event)" in cards
+    assert "tool.streamNode.textContent" in cards
+    assert "tool.streamed" in cards, "the final tool result must reconcile rather than duplicate streamed output"
