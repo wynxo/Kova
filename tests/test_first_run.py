@@ -30,19 +30,18 @@ def test_invalid_catalog_scalar_is_actionable():
 
 
 @pytest.mark.asyncio
-async def test_tool_rejection_retries_without_tools():
+async def test_tool_rejection_fails_without_retrying_without_tools():
     requests = []
     def respond(request):
         import json
         body = json.loads(request.content)
         requests.append(body)
-        if 'tools' in body:
-            return httpx.Response(400, json={'error': {'message': 'tools are not supported'}})
-        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"hello"}}]}\n\ndata: [DONE]\n\n')
+        return httpx.Response(400, json={'error': {'message': 'tools are not supported'}})
     model = ModelClient(ModelEntry('test', 'http://fake/v1', 'test'), transport=httpx.MockTransport(respond))
-    events = [event async for event in model.stream([], tools=[{'type': 'function'}])]
-    assert any(event.text == 'hello' for event in events)
-    assert len(requests) == 2 and 'tools' not in requests[-1]
+    with pytest.raises(ModelError, match='does not support tool calling'):
+        _ = [event async for event in model.stream([], tools=[{'type': 'function'}])]
+    assert len(requests) == 1
+    assert 'tools' in requests[0]
 
 
 def test_doctor_clean_home(tmp_path, monkeypatch):
