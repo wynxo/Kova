@@ -96,13 +96,14 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   const write = files.add({id: 'write-1', name: 'write_file', args: {path: 'src/demo.py'}});
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applying'});
   assert.match(write.title.textContent, /Writing src\/demo.py/);
+  const beforeDiffs = diffs;
   const fileChange = {path: 'src/demo.py', status: 'modified',
     diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n@@ -1 +1 @@\\n-old\\n+new'};
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applied', file_change: fileChange});
   assert.match(write.title.textContent, /Saved src\/demo.py/);
-  assert.equal(byClass(write.body, 'file-diff-add').length, 1);
+  assert.equal(diffs, beforeDiffs + 1, 'the completed lifecycle renders one diff');
   files.result({id: 'write-1', name: 'write_file', ok: true, output: 'saved', file_change: fileChange});
-  assert.equal(byClass(write.body, 'file-diff-add').length, 1, 'final result must not duplicate lifecycle diff');
+  assert.equal(diffs, beforeDiffs + 1, 'final result must not duplicate lifecycle diff');
   const failed = files.add({id: 'write-2', name: 'edit_file', args: {path: 'bad.py'}});
   files.fileEvent({id: 'write-2', path: 'bad.py', phase: 'failed'});
   assert.match(failed.title.textContent, /Write failed: bad.py/);
