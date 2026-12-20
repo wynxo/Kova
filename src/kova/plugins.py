@@ -586,9 +586,8 @@ def update(name: str, home: Path | None = None, *,
         # filesystem and the final directory swap is atomic.
         parent = plugins_dir(home)
         staging_root = Path(tempfile.mkdtemp(prefix=f".{name}-stage-", dir=parent))
-        backup_root = Path(tempfile.mkdtemp(prefix=f".{name}-backup-", dir=parent))
         staged = staging_root / "plugin"
-        backup = backup_root / "previous"
+        backup = staging_root / "previous"
         replaced = False
         try:
             _copy_tree(manifest_dir, staged)
@@ -612,7 +611,6 @@ def update(name: str, home: Path | None = None, *,
             raise
         finally:
             shutil.rmtree(staging_root, ignore_errors=True)
-            shutil.rmtree(backup_root, ignore_errors=True)
     finally:
         if temporary is not None:
             shutil.rmtree(temporary, ignore_errors=True)
