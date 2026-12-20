@@ -188,8 +188,12 @@ const KovaToolCards = (() => {
       tool.statusNode.textContent = STATUS[tool.status];
       tool.time.textContent = duration(saved ? null : tool.end - tool.start);
       const output = String(event.output ?? event.summary ?? '');
-      if (output && tool.streamed) tool.streamNode.textContent = output.slice(0, LIMIT);
-      else if (output) addOutput(tool.body, output, tool.name);
+      if (output && tool.streamed) {
+        // Replace the live preview with the normal bounded/revealable final output.
+        tool.streamNode.remove();
+        tool.streamNode = null;
+        addOutput(tool.body, output, tool.name);
+      } else if (output) addOutput(tool.body, output, tool.name);
       if (event.file_change) {
         const details = KovaDiff.file(event.file_change);
         tool.fileDiff = {path: event.file_change.path, details};
