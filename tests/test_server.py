@@ -1,5 +1,6 @@
 """Server API tests: auth, chats, SSE turns, memory, reminders and models."""
 
+import asyncio
 import json
 import time
 from datetime import datetime, timedelta
@@ -246,8 +247,19 @@ def test_chat_stream_events(server):
     assert usage == events[-1]["usage"] and usage["estimated"] is True
 
 
-def test_disconnect_does_not_lose_the_turn(server):
+def test_disconnect_does_not_lose_the_turn(server, monkeypatch):
+    from kova import server as server_module
+
     client, headers, cfg, fake = server
+    queues = []
+    original_queue = asyncio.Queue
+
+    class CapturedQueue(original_queue):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            queues.append(self)
+
+    monkeypatch.setattr(server_module.asyncio, "Queue", CapturedQueue)
     chat_id = client.post("/chats", headers=headers).json()["id"]
     with client.stream("POST", f"/chats/{chat_id}/messages", json={"text": "hello"},
                        headers=headers) as response:
@@ -261,6 +273,8 @@ def test_disconnect_does_not_lose_the_turn(server):
         time.sleep(0.02)
     assert [m["role"] for m in messages] == ["user", "assistant"]
     assert messages[1]["content"] == "Hello there!"
+    assert queues and all(queue.empty() for queue in queues), \
+        "a disconnected stream must not retain its queued UI events"
 
 
 def test_memory_over_budget_returns_422(server):
