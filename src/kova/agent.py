@@ -1127,6 +1127,11 @@ class Agent:
                                     if tracker is not None:
                                         # Remember the file as it is now, before the write lands.
                                         await asyncio.to_thread(tracker.note, prepared[0])
+                                    preview = await asyncio.to_thread(files.preview, name, args, prepared)
+                                    if preview:
+                                        yield {'type': 'file_edit_staged', 'id': call['id'],
+                                               'path': args.get('path', ''), 'operation': name,
+                                               'phase': 'staged', 'diff': preview}
                                     yield {'type': 'file_edit_started', 'id': call['id'],
                                            'path': args.get('path', ''), 'operation': name,
                                            'phase': 'applying'}
