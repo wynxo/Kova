@@ -663,7 +663,11 @@ class McpManager:
             results = list(pool.map(egress.bind_context(connect), pending))
         with self._lock:
             for server, client, tools, error in results:
-                if self._closed or server.name in self._clients:
+                current = next((item for item in self._servers
+                                if item.name == server.name and item.enabled), None)
+                if (self._closed or current is None
+                        or _connection_key(current) != _connection_key(server)
+                        or server.name in self._clients):
                     if client is not None:
                         client.close()
                     continue
