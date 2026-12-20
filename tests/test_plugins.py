@@ -189,6 +189,20 @@ def test_install_from_a_git_url(tmp_path, monkeypatch):
     assert (tmp_path / "plugins" / "demo" / "kova-plugin.toml").is_file()
 
 
+
+def test_git_plugin_clone_has_a_timeout(monkeypatch, tmp_path):
+    seen = []
+
+    def stalled(cmd, **kwargs):
+        seen.append((cmd, kwargs))
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(plugins.subprocess, "run", stalled)
+    with pytest.raises(plugins.PluginError, match="timed out"):
+        plugins._clone("https://example.com/demo.git", tmp_path / "checkout")
+    assert seen[0][1]["timeout"] == plugins.PLUGIN_CLONE_TIMEOUT
+
+
 def test_installed_lists_sorted_and_reads_enabled_state(tmp_path):
     plugins.install(write_plugin(tmp_path / "a", MANIFEST.replace('name = "demo"', 'name = "zeta"')),
                     tmp_path, confirm=lambda p: True)
