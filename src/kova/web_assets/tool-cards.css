@@ -113,3 +113,8 @@
 }
 [data-motion="reduced"] .tool-card-mark.running { animation: none; opacity: .8; }
 [data-motion="reduced"] .tool-card-chevron { transition: none; }
+
+
+.tool-card-file-preview-wrap { margin-top:var(--space-2); }
+.tool-card-file-preview-label { display:block; margin-bottom:var(--space-1); color:var(--fg-muted); font-size:var(--type-size-label); }
+.tool-card-file-preview { max-height:18rem; overflow:auto; padding:var(--space-2) var(--space-3); border:1px dashed var(--border-subtle); border-radius:var(--radius-sm); background:var(--bg-base); color:var(--fg-default); font:var(--type-size-label)/1.5 var(--mono); white-space:pre; }
