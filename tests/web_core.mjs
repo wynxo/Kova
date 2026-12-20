@@ -69,7 +69,10 @@ const sandbox = {
   document: {listeners: {}, getElementById: $, createElement: tag => new Element(tag), createTextNode: text => { const e = new Element('#text'); e.textContent = text; return e; },
     querySelectorAll: () => [], addEventListener(type, fn) { this.listeners[type] = fn; }, body: new Element(), documentElement: new Element(),
     get activeElement() { return focusedElement; }},
-  window: {listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; }}, location: {hash: ''},
+  window: {listeners: {},
+    KovaReasoning: {shown: () => true, expanded: () => false,
+      seconds: ms => Math.max(1, Math.round(ms / 1000))},
+    addEventListener(type, fn) { this.listeners[type] = fn; }}, location: {hash: ''},
   performance, URLSearchParams, TextDecoder, AbortController, console, FormData, File, innerWidth: 1200, innerHeight: 800,
   requestAnimationFrame: fn => { fn(); }, setTimeout() {}, clearTimeout() {}, setInterval() {},
   localStorage: {
@@ -548,7 +551,11 @@ assert.ok(activityRow.textContent.includes('Thinking'), 'the state is written, n
 live.accept({type: 'reasoning', text: 'Let me think.'});
 assert.equal(activityRow.hidden, false, 'the thinking row stays the one indicator while reasoning streams');
 assert.ok(activityRow.textContent.includes('Thinking'));
-assert.equal(byClass(liveBody, 'reasoning').length, 0, 'reasoning folds only when its burst ends');
+const liveReasoning = byClass(liveBody, 'reasoning')[0];
+assert.ok(liveReasoning, 'the reasoning block appears on the first delta');
+assert.equal(byClass(liveReasoning, 'reasoning-text')[0].textContent, 'Let me think.',
+  'reasoning text is visible before the burst ends');
+assert.equal(byClass(liveReasoning, 'reasoning-summary')[0].textContent, 'Thinking…');
 live.accept({type: 'tool_call', name: 'run_command', args: {command: 'npm test'}});
 const reasoned = byClass(liveBody, 'reasoning')[0];
 assert.ok(reasoned, 'the finished reasoning becomes a folded row');

@@ -1729,14 +1729,14 @@
       follow();
     }
     function schedule() { if (!scheduled) { scheduled = true; requestAnimationFrame(paint); } }
-    // While it thinks, the activity row is the one quiet line. When this burst
-    // ends, KovaReasoning folds it into "Thought for Ns" and owns the setting
-    // that hides it; app.js never builds the reasoning text as markup.
+    // Render reasoning deltas as they arrive. Keep the text in a <pre> and
+    // update it with textContent: model output must never become markup.
     function endReasoning() {
       if (current?.kind !== 'reasoning' || current.end) return;
       current.end = performance.now();
-      const folded = window.KovaReasoning?.row(current.start, current.end, current.text);
-      if (folded) body.insertBefore(folded, activity);
+      if (current.summary) {
+        current.summary.textContent = `Thought for ${window.KovaReasoning?.seconds(current.end - current.start) || 1}s`;
+      }
       current = null;
     }
     return {
@@ -1758,12 +1758,21 @@
           // card that was open ends here.
           toolGroup = null;
           if (kind === 'reasoning') {
-            // The reasoning text waits until the burst ends; until then the
-            // thinking row is the whole visible state.
             activity.hidden = false;
             activityText.textContent = 'Thinking…'; activity.dataset.step = 'think';
-            if (!current || current.kind !== kind) current = {kind, text: '', start: performance.now(), end: 0};
+            if (!current || current.kind !== kind) {
+              current = {kind, text: '', start: performance.now(), end: 0};
+              if (window.KovaReasoning?.shown()) {
+                const details = el('details', 'reasoning');
+                details.open = window.KovaReasoning.expanded();
+                current.summary = el('summary', 'reasoning-summary', 'Thinking…');
+                current.node = el('pre', 'reasoning-text');
+                details.append(current.summary, current.node);
+                body.insertBefore(details, activity);
+              }
+            }
             current.text += event.text || '';
+            if (current.node) current.node.textContent = current.text;
           } else {
             // The answer is visible itself, so the indicator steps aside.
             activity.hidden = true;
