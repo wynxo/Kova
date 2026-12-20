@@ -94,6 +94,8 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
 {
   const files = context.cards.create({now: () => now});
   const write = files.add({id: 'write-1', name: 'write_file', args: {path: 'src/demo.py'}});
+  files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'staged', diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n+new'});
+  assert.match(write.body.textContent, /Preview — not applied/);
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applying'});
   assert.match(write.title.textContent, /Writing src\/demo.py/);
   const beforeDiffs = diffs;
@@ -101,6 +103,7 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
     diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n@@ -1 +1 @@\\n-old\\n+new'};
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applied', file_change: fileChange});
   assert.match(write.title.textContent, /Saved src\/demo.py/);
+  assert.doesNotMatch(write.body.textContent, /Preview — not applied/, 'the staged preview is replaced after applying');
   assert.equal(diffs, beforeDiffs + 1, 'the completed lifecycle renders one diff');
   files.result({id: 'write-1', name: 'write_file', ok: true, output: 'saved', file_change: fileChange});
   assert.equal(diffs, beforeDiffs + 1, 'final result must not duplicate lifecycle diff');
