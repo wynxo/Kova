@@ -1127,7 +1127,38 @@ class Agent:
                                     if tracker is not None:
                                         # Remember the file as it is now, before the write lands.
                                         await asyncio.to_thread(tracker.note, prepared[0])
-                                result = await parallel.call_tool(tools[name], args)
+                                if name == 'run_command' and tools[name].stream is not None:
+                                    output_queue = asyncio.Queue(maxsize=32)
+                                    async def emit_output(chunk):
+                                        await output_queue.put(chunk)
+
+                                    async def execute_streaming_command():
+                                        try:
+                                            return await parallel.call_tool(
+                                                tools[name], args, on_output=emit_output)
+                                        finally:
+                                            task = asyncio.current_task()
+                                            if task is not None and not task.cancelling():
+                                                await output_queue.put(None)
+
+                                    command_task = asyncio.create_task(execute_streaming_command())
+                                    sequence = 0
+                                    try:
+                                        while True:
+                                            chunk = await output_queue.get()
+                                            if chunk is None:
+                                                break
+                                            sequence += 1
+                                            yield {'type': 'tool_output', 'id': call['id'],
+                                                   'stream': 'combined', 'sequence': sequence,
+                                                   'chunk': chunk}
+                                        result = await command_task
+                                    except asyncio.CancelledError:
+                                        command_task.cancel()
+                                        await asyncio.gather(command_task, return_exceptions=True)
+                                        raise
+                                else:
+                                    result = await parallel.call_tool(tools[name], args)
                                 if name == 'update_plan':
                                     items = args['items']
                                     self.store.update_chat(chat_id, plan=items)
