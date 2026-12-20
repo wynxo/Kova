@@ -90,6 +90,24 @@ saved.add({id: 'a', name: 'read', hint: 'notes.txt'}); saved.result({id: 'a', ou
 assert.match(saved.node.textContent, /timing unavailable/);
 assert.equal(saved.node.children[0].attrs['aria-expanded'], 'false', 'history stays folded');
 assert.doesNotMatch(saved.node.textContent, /OK/);
+// File writes expose lifecycle state and reconcile the completed diff once.
+{
+  const files = context.cards.create({now: () => now});
+  const write = files.add({id: 'write-1', name: 'write_file', args: {path: 'src/demo.py'}});
+  files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applying'});
+  assert.match(write.title.textContent, /Writing src\/demo.py/);
+  const fileChange = {path: 'src/demo.py', status: 'modified',
+    diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n@@ -1 +1 @@\\n-old\\n+new'};
+  files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applied', file_change: fileChange});
+  assert.match(write.title.textContent, /Saved src\/demo.py/);
+  assert.equal(byClass(write.body, 'file-diff-add').length, 1);
+  files.result({id: 'write-1', name: 'write_file', ok: true, output: 'saved', file_change: fileChange});
+  assert.equal(byClass(write.body, 'file-diff-add').length, 1, 'final result must not duplicate lifecycle diff');
+  const failed = files.add({id: 'write-2', name: 'edit_file', args: {path: 'bad.py'}});
+  files.fileEvent({id: 'write-2', path: 'bad.py', phase: 'failed'});
+  assert.match(failed.title.textContent, /Write failed: bad.py/);
+}
+
 console.log('tool cards: ok');
 
 // A long output can be opened in the side panel (#182), as text.
