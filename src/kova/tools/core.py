@@ -146,8 +146,10 @@ class FileSession:
 
 def tools(cwd: Path, sandboxed: bool = False, strict_sandbox: bool = False) -> list[Tool]:
     async def command(args):
+        explicitly_approved = bool(args.pop("_approved", False))
         return json.dumps(await run_command(args["command"], cwd, args.get("timeout", 60),
-                                            sandboxed=sandboxed, strict_sandbox=strict_sandbox))
+                                            sandboxed=sandboxed,
+                                            strict_sandbox=strict_sandbox and not explicitly_approved))
 
     def plan(args):
         return json.dumps({"ok": True, "items": args["items"]})
