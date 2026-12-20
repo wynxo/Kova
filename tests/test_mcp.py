@@ -53,8 +53,11 @@ def run(tools, name, args=None):
 
 def test_tool_names_are_namespaced_and_function_safe():
     assert mcp.tool_name("github", "create_issue") == "github__create_issue"
-    assert mcp.tool_name("fake", "ask.ping/x") == "fake__ask_ping_x"
+    assert mcp.tool_name("fake", "ask.ping/x").startswith("fake__ask_ping_x_")
     assert len(mcp.tool_name("s", "x" * 200)) == mcp.MAX_TOOL_NAME
+    assert mcp.tool_name("fake", "read.file") != mcp.tool_name("fake", "read/file")
+    assert mcp.tool_name("fake", "read_file") != mcp.tool_name("fake", "read.file")
+    assert mcp.tool_name("fake", "x" * 100 + "a") != mcp.tool_name("fake", "x" * 100 + "b")
 
 
 @pytest.mark.parametrize("server, reason", [
