@@ -630,7 +630,7 @@ def test_a_sandboxed_safe_command_runs_without_a_prompt(tmp_path):
         assert (cfg.files_path / 'proof').read_text().strip() == 'sandboxed'
         result = next(event for event in events
                       if event['type'] == 'tool_result' and event['name'] == 'run_command')
-        assert result['ok'] and '"sandboxed": true' in result['output']
+        assert result['ok'] and '"sandboxed": true' in result['summary']
 
 
 def test_no_sandbox_asks_even_in_auto_and_never_runs_unconfined(tmp_path, no_sandbox):
