@@ -305,7 +305,7 @@ def test_file_session_preview_handles_new_files_and_rejects_ambiguous_edits(tmp_
     new_file = root / "new.txt"
     prepared = files.prepare("write_file", {"path": "new.txt"})
     diff = files.preview("write_file", {"path": "new.txt", "content": "hello\\n"}, prepared)
-    assert diff and "/dev/null" in diff and "+hello" in diff
+    assert diff and "b/new.txt" in diff and "+hello" in diff
     assert not new_file.exists(), "previewing a new file must not create it"
 
     target = root / "repeated.txt"
