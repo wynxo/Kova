@@ -194,32 +194,30 @@ async def test_openai_payload_is_exactly_the_redacted_copy():
     assert source == before
 
 
-async def test_tool_rejection_retry_emits_one_privacy_event():
+async def test_tool_rejection_fails_without_dropping_tools_and_emits_privacy_once():
     seen: list[dict] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         seen.append(payload)
-        if "tools" in payload:
-            return httpx.Response(
-                400, text='{"error": {"message": "tools are not supported"}}',
-                headers={"content-type": "application/json"})
-        return openai_response(request)
+        return httpx.Response(
+            400, text='{"error": {"message": "tools are not supported"}}',
+            headers={"content-type": "application/json"})
 
     entry = ModelEntry("m", "https://example.test/v1", "model", api_key="provider-auth-key")
     tools_schema = [{"type": "function", "function": {"name": "read_file", "parameters": {}}}]
-    events = [event async for event in ModelClient(
-        entry, transport=httpx.MockTransport(handle), privacy="redact").stream(messages(), tools_schema)]
-    assert events[-1].type == "done"
-    # The guard reports once per turn, not once per internal retry.
+    events = []
+    with pytest.raises(ModelError, match="does not support tool calling"):
+        async for event in ModelClient(
+            entry, transport=httpx.MockTransport(handle), privacy="redact").stream(messages(), tools_schema):
+            events.append(event)
     assert [event.privacy for event in events if event.type == "privacy"] == [
         {"mode": "redact", "count": 3,
          "kinds": ["openai_key", "github_token", "env_assignment"],
          "incomplete": False}]
-    assert len(seen) == 2
-    assert seen[1]["messages"] == redacted_messages()
-    assert "tools" not in seen[1]
-
+    assert len(seen) == 1
+    assert seen[0]["messages"] == redacted_messages()
+    assert seen[0]["tools"] == tools_schema
 
 async def test_anthropic_payload_is_exactly_the_redacted_copy():
     seen: list[dict] = []
