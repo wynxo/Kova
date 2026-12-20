@@ -37,6 +37,7 @@
         {title: 'Motion', help: "Full follows this device's reduced-motion setting; Reduced keeps quick fades; Off stays still.",
          keywords: 'motion animation animate transition reduce reduced still accessibility',
          control: 'motion'},
+        {title: 'Interactive widgets', help: 'Enable safe, declarative cards, status panels, progress bars and tables in replies. Off by default; only the registered data types render.', keywords: 'widgets interactive cards status tables progress dashboard forms charts enable disable', action: 'widgets-toggle', actionLabel: 'Toggle'},
         {title: 'Custom CSS', help: 'Load KOVA_HOME/custom.css after the packaged stylesheets, for rules no token covers. A broken stylesheet can hide controls; add ?safe=1 to the address to load without it.',
          keywords: 'custom css stylesheet user style override tokens power user safe broken',
          control: 'custom_css'},
