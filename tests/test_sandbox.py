@@ -171,7 +171,7 @@ async def test_real_exit_125_is_not_setup_failure(tmp_path):
 @pytest.mark.skipif(os.name == "nt", reason="Landlock launcher is Linux-only; Windows never reports the sandbox available")
 async def test_launcher_setup_failure_does_not_run_command(tmp_path, monkeypatch):
     # Parent sees availability, but the launcher genuinely cannot apply Landlock.
-    monkeypatch.setattr(sandbox, "available", lambda *, strict=False: True)
+    monkeypatch.setattr(sandbox, "available", lambda *, strict=False, root=None: True)
     monkeypatch.setenv("KOVA_SANDBOX", "off")
     marker = tmp_path / "must-not-exist"
     result = await run_command(f"touch {marker}", tmp_path, sandboxed=True)
