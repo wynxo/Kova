@@ -61,6 +61,7 @@ _PR_SET_SECCOMP = 22
 _SECCOMP_MODE_FILTER = 2
 _BPF_LD_W_ABS = 0x20
 _BPF_JMP_JEQ_K = 0x15
+_BPF_JMP_JSET_K = 0x45
 _BPF_RET_K = 0x06
 _SECCOMP_RET_KILL_PROCESS = 0x80000000
 _SECCOMP_RET_ERRNO = 0x00050000
@@ -198,6 +199,13 @@ def _deny_network(libc) -> None:
         _SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_KILL_PROCESS),
         _SockFilter(_BPF_LD_W_ABS, 0, 0, 0),
     ]
+    if architecture == "x86_64":
+        # x32 shares AUDIT_ARCH_X86_64 but sets this syscall-number bit.
+        # Reject the compat ABI rather than leaving its socket syscall numbers open.
+        instructions.extend([
+            _SockFilter(_BPF_JMP_JSET_K, 0, 1, 0x40000000),
+            _SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_KILL_PROCESS),
+        ])
     for number in numbers:
         instructions.append(_SockFilter(_BPF_JMP_JEQ_K, 0, 1, number))
         instructions.append(_SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_ERRNO | errno.EPERM))
