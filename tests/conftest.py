@@ -27,7 +27,7 @@ def _test_default_model(request, monkeypatch):
 def no_sandbox(monkeypatch):
     """Pretend the OS sandbox is unavailable (for approval-flow tests)."""
     from kova import sandbox
-    monkeypatch.setattr(sandbox, "available", lambda: False)
+    monkeypatch.setattr(sandbox, "available", lambda *, strict=False: False)
 
 
 @pytest.fixture(autouse=True)
