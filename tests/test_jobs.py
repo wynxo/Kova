@@ -234,3 +234,15 @@ def test_scheduled_commands_require_unconfined_approval(tmp_path, permission, sa
                           sandboxed=sandboxed) is False
     assert needs_approval('job_add', {'prompt': 'Report'}, permission, tmp_path, tmp_path,
                           sandboxed=sandboxed) is False
+
+
+def test_job_list_reports_when_results_are_truncated(store, tmp_path):
+    tools = _tools(_ctx(tmp_path, store))
+    for index in range(job_tools.MAX_LISTED_JOBS + 3):
+        store.add_job(f"Job {index}", "every 1h", NOW + timedelta(hours=index + 1),
+                      prompt="Check status.")
+    listed = json.loads(tools["job_list"].run({}))
+    assert listed["total"] == job_tools.MAX_LISTED_JOBS + 3
+    assert listed["returned"] == job_tools.MAX_LISTED_JOBS
+    assert listed["truncated"] is True
+    assert len(listed["jobs"]) == job_tools.MAX_LISTED_JOBS

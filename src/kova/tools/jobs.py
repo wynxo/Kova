@@ -37,7 +37,8 @@ def tools(ctx: ToolContext) -> list[Tool]:
                 f"{format_when(first, now)} ({format_relative(first, now)}).")
 
     def list_jobs(_args: dict) -> str:
-        jobs = ctx.store.list_jobs()[:MAX_LISTED_JOBS]
+        all_jobs = ctx.store.list_jobs()
+        jobs = all_jobs[:MAX_LISTED_JOBS]
         now = ctx.now()
         out = []
         for job in jobs:
@@ -47,7 +48,8 @@ def tools(ctx: ToolContext) -> list[Tool]:
             except ValueError:
                 relative = ""
             out.append({**job, "in": relative})
-        return json.dumps({"total": len(out), "jobs": out})
+        return json.dumps({"total": len(all_jobs), "returned": len(out),
+                            "truncated": len(all_jobs) > len(out), "jobs": out})
 
     def remove(args: dict) -> str:
         if not ctx.store.delete_job(int(args["id"])):
