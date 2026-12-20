@@ -240,7 +240,12 @@ class ModelClient:
                             continue
                         if not isinstance(choices, list) or not isinstance(choices[0], dict):
                             raise ModelError('Provider returned an invalid stream. Run kova doctor, then retry.')
-                        if choices[0].get("finish_reason"):
+                        finish_reason = choices[0].get("finish_reason")
+                        if finish_reason == "length":
+                            raise ModelError("Provider stopped the response at its output-token limit. Increase the output limit or continue the response.")
+                        if finish_reason == "content_filter":
+                            raise ModelError("Provider blocked the response with its content filter. Rephrase the request and retry.")
+                        if finish_reason:
                             complete = True
                         delta = choices[0].get("delta") or {}
                         if not isinstance(delta, dict) or not isinstance(delta.get('content', ''), (str, type(None))):
