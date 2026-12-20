@@ -154,6 +154,26 @@ def test_install_copies_into_kova_home_and_records_state(tmp_path):
     assert state["enabled"] is True and state["version"] == "1.2.3"
 
 
+
+def test_failed_install_copy_leaves_no_partial_plugin(tmp_path, monkeypatch):
+    source = write_plugin(tmp_path / "src")
+
+    def fail_copy(_source, _target):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(plugins, "_copy_tree", fail_copy)
+    with pytest.raises(OSError, match="simulated disk failure"):
+        plugins.install(source, tmp_path, confirm=lambda p: True)
+
+    parent = tmp_path / "plugins"
+    assert not (parent / "demo").exists()
+    assert not list(parent.glob(".demo-install-*"))
+
+    monkeypatch.undo()
+    installed = plugins.install(source, tmp_path, confirm=lambda p: True)
+    assert installed.name == "demo"
+
+
 def test_install_shows_confirm_and_can_cancel(tmp_path):
     seen = []
 
