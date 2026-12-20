@@ -1,6 +1,8 @@
 """Server API tests: auth, chats, SSE turns, memory, reminders and models."""
 
+import asyncio
 import json
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -246,21 +248,41 @@ def test_chat_stream_events(server):
     assert usage == events[-1]["usage"] and usage["estimated"] is True
 
 
-def test_disconnect_does_not_lose_the_turn(server):
+def test_disconnect_does_not_lose_the_turn(server, monkeypatch):
+    from kova import server as server_module
+
     client, headers, cfg, fake = server
+    queues = []
+    disconnected = threading.Event()
+    async def is_disconnected(_request):
+        return disconnected.is_set()
+    monkeypatch.setattr(server_module.Request, "is_disconnected", is_disconnected)
+    original_queue = asyncio.Queue
+
+    class CapturedQueue(original_queue):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            queues.append(self)
+
+    monkeypatch.setattr(server_module.asyncio, "Queue", CapturedQueue)
     chat_id = client.post("/chats", headers=headers).json()["id"]
     with client.stream("POST", f"/chats/{chat_id}/messages", json={"text": "hello"},
                        headers=headers) as response:
         for _line in response.iter_lines():
-            break  # drop the connection right after the first SSE line
+            break  # close the client after the first SSE line
+    # TestClient buffers streams rather than delivering a real ASGI disconnect.
+    # Drive the same disconnect signal the production watcher polls.
+    disconnected.set()
     messages = []
     for _ in range(200):  # the turn keeps running in its background task
         messages = client.get(f"/chats/{chat_id}", headers=headers).json()["messages"]
-        if len(messages) == 2:
+        if len(messages) == 2 and queues and all(queue.empty() for queue in queues):
             break
         time.sleep(0.02)
     assert [m["role"] for m in messages] == ["user", "assistant"]
     assert messages[1]["content"] == "Hello there!"
+    assert queues and all(queue.empty() for queue in queues), \
+        "a disconnected stream must not retain its queued UI events"
 
 
 def test_memory_over_budget_returns_422(server):

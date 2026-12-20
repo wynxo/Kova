@@ -845,7 +845,7 @@ def create_app(
             model = entry.name
         return {"model": model, "reasoning_effort": effort}
 
-    def turn_stream(chat_id: str, text: str, *, model: str | None,
+    def turn_stream(chat_id: str, text: str, *, request: Request, model: str | None,
                     attachments: list[str], capabilities: frozenset[str] | None,
                     record_user: bool = True, turn_id: str | None = None,
                     variant: int | None = None,
@@ -857,6 +857,11 @@ def create_app(
         it writes, so earlier attempts stay stored as alternatives.
         """
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
+        stream_connected = True
+
+        def enqueue(event: dict | None) -> None:
+            if stream_connected:
+                queue.put_nowait(event)
 
         async def run_turn() -> None:
             """Drive the turn to completion even if the client disconnects."""
@@ -867,14 +872,14 @@ def create_app(
                     async with chat_lock(chat_id):
                         chat = app.state.store.get_chat(chat_id)
                         if chat is None:
-                            queue.put_nowait({"type": "error", "message": "chat was deleted"})
+                            enqueue({"type": "error", "message": "chat was deleted"})
                             return
                         # A direct bot chat answers as its bot; a missing or
                         # broken bot falls back to the default assistant.
                         actor = actor_for_chat(app, config, chat)
                         app.state.conversation_states.transition(chat_id, "turn_start")
                         app.state.steering[chat_id] = steering
-                        if chat["kind"] == "group":
+                        if chat["kind"] == "group" and stream_connected:
                             group_turn_events[chat_id] = queue
                         # A new message in a group goes through its members; a
                         # retry or edit there keeps today's single answer until
@@ -894,18 +899,18 @@ def create_app(
                             async for event in events:
                                 app.state.conversation_states.transition(chat_id, event.get("type", ""))
                                 if event.get('type') in {'done', 'error'} and records:
-                                    queue.put_nowait({'type': 'egress', 'items': list(records)})
+                                    enqueue({'type': 'egress', 'items': list(records)})
                                 if event.get('type') == 'done':
                                     event['alternatives'] = app.state.store.turn_alternatives(chat_id)
-                                queue.put_nowait(event)
+                                enqueue(event)
                         finally:
                             group_turn_events.pop(chat_id, None)
                             app.state.conversation_states.transition(chat_id, "turn_end")
                 except asyncio.CancelledError:
-                    queue.put_nowait({"type": "stopped"})
+                    enqueue({"type": "stopped"})
                     raise
                 except Exception as exc:  # never leave the stream without an ending
-                    queue.put_nowait({"type": "error", "message": str(exc)})
+                    enqueue({"type": "error", "message": str(exc)})
                 finally:
                     if app.state.steering.get(chat_id) is steering:
                         app.state.steering.pop(chat_id, None)
@@ -913,9 +918,28 @@ def create_app(
                     # lost: it becomes the next message in the chat's queue.
                     for message in steering.take():
                         app.state.store.queue_message(chat_id, message, capabilities=steering.capabilities)
-                    queue.put_nowait(None)
+                    enqueue(None)
 
         task = asyncio.create_task(run_turn())
+
+        async def watch_disconnect() -> None:
+            """Notice a closed client even while the agent is not emitting events."""
+            nonlocal stream_connected
+            while stream_connected:
+                if await request.is_disconnected():
+                    stream_connected = False
+                    if group_turn_events.get(chat_id) is queue:
+                        group_turn_events.pop(chat_id, None)
+                    while True:
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    queue.put_nowait(None)  # wake drain() if it is waiting on an empty queue
+                    return
+                await asyncio.sleep(0.05)
+
+        disconnect_watcher = asyncio.create_task(watch_disconnect())
         app.state.turns.add(task)
         tasks = app.state.chat_turns.setdefault(chat_id, set())
         tasks.add(task)
@@ -925,16 +949,30 @@ def create_app(
             tasks.discard(done)
             if not tasks:
                 app.state.chat_turns.pop(chat_id, None)
-            queue.put_nowait(None)  # also handles cancellation before task startup
+            enqueue(None)  # also handles cancellation before task startup
 
         task.add_done_callback(finished)
 
         async def drain() -> AsyncIterator[str]:
-            while True:
-                event = await queue.get()
-                if event is None:
-                    return
-                yield _sse(event)
+            nonlocal stream_connected
+            try:
+                while True:
+                    event = await queue.get()
+                    if event is None:
+                        return
+                    yield _sse(event)
+            finally:
+                # The agent task intentionally outlives this HTTP stream so
+                # its final answer is still persisted. Once the client leaves,
+                # however, its UI-only event backlog has no consumer.
+                stream_connected = False
+                if group_turn_events.get(chat_id) is queue:
+                    group_turn_events.pop(chat_id, None)
+                while True:
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
 
         return StreamingResponse(drain(), media_type="text/event-stream")
 
@@ -1678,7 +1716,7 @@ def create_app(
                 group_settings.validate({"answer": body.answer})
             except group_settings.SettingsError as exc:
                 raise HTTPException(422, f"Invalid answer override: {exc}") from None
-        return turn_stream(chat_id, body.text, model=body.model, attachments=body.attachments,
+        return turn_stream(chat_id, body.text, request=request, model=body.model, attachments=body.attachments,
                            capabilities=capabilities, answer=body.answer)
 
     def validate_turn_model(chat: dict, model: str | None, attachments: list[str]) -> None:
@@ -1731,7 +1769,7 @@ def create_app(
             turn_id, variant = started
             capabilities = pairing.narrow(pairing.request_capabilities(request),
                                           app.state.store.chat_capabilities(chat_id))
-        return turn_stream(chat_id, message["content"], model=model, attachments=message["attachments"],
+        return turn_stream(chat_id, message["content"], request=request, model=model, attachments=message["attachments"],
                            capabilities=capabilities, turn_id=turn_id, variant=variant)
 
 
@@ -1758,7 +1796,7 @@ def create_app(
         wrote_in(chat_id, request)
         capabilities = pairing.narrow(pairing.request_capabilities(request),
                                       app.state.store.chat_capabilities(chat_id))
-        return turn_stream(chat_id, body.text, model=None, attachments=message["attachments"],
+        return turn_stream(chat_id, body.text, request=request, model=None, attachments=message["attachments"],
                            capabilities=capabilities, turn_id=turn_id, variant=variant)
 
     @api.post("/chats/{chat_id}/alternatives")
