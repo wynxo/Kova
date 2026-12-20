@@ -542,8 +542,10 @@ async def test_run_turn_trims_old_history_but_keeps_the_latest_question(setup):
 
 async def test_run_turn_never_sends_a_half_answered_tool_pair(setup):
     cfg, store, memory, tools, chat_id = setup
-    cfg.models[0].context = 2000
-    store.add_message(chat_id, "user", "old " * 1500)
+    # Include the large tool registry in the budget while leaving room
+    # for the compaction summary and the current turn.
+    cfg.models[0].context = 10000
+    store.add_message(chat_id, "user", "old " * 8000)
     store.add_message(chat_id, "assistant", None, tool_calls=[
         {"id": "call_old", "type": "function",
          "function": {"name": "memory_search", "arguments": "{}"}}])

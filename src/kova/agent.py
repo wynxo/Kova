@@ -829,16 +829,20 @@ class Agent:
                 history = self._turn_context(chat_id, user_message_id, model_text, attached,
                                                    actor=actor, group=group)
                 threshold = max(0.1, min(float(self.config.compact_threshold), 1.0))
-                size = len(prompt) + sum(len(json.dumps(m, ensure_ascii=False)) for m in history)
+                # Tool schemas are part of the actual provider request, even
+                # though they travel outside the messages array.
+                schema_chars = len(json.dumps(schemas, ensure_ascii=False)) if schemas else 0
+                reserved_chars = len(prompt) + schema_chars
+                size = reserved_chars + sum(len(json.dumps(m, ensure_ascii=False)) for m in history)
                 if not attempted_compaction and size > entry.context * 4 * threshold:
                     attempted_compaction = True
                     event = await compact(self.store, chat_id, client, context_tokens=entry.context,
-                                          reserved_chars=len(prompt), threshold=threshold)
+                                          reserved_chars=reserved_chars, threshold=threshold)
                     if event:
                         yield event
                         history = self._turn_context(chat_id, user_message_id, model_text, attached,
                                                    actor=actor, group=group)
-                history = trim_history(repair_tool_pairs(history), entry.context, len(prompt))
+                history = trim_history(repair_tool_pairs(history), entry.context, reserved_chars)
                 messages = [{'role': 'system', 'content': prompt}, *history]
                 if entry.vision and providers.supports(entry._provider, 'vision'):
                     for message in reversed(messages):
