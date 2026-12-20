@@ -53,16 +53,18 @@ _DEVICE_RIGHTS = _READ_FILE | _WRITE_FILE | _TRUNCATE
 # seccomp syscall numbers for supported Linux ABIs. Deny socket creation and
 # every operation that can use an inherited socket, including UDP send/receive.
 _NETWORK_SYSCALLS = {
-    "x86_64": (41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 288, 299, 307),
-    "aarch64": (198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 242, 243, 269),
+    "x86_64": (41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 288, 299, 307, 425, 426, 427),
+    "aarch64": (198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 242, 243, 269, 425, 426, 427),
 }
 _PR_SET_SECCOMP = 22
 _SECCOMP_MODE_FILTER = 2
 _BPF_LD_W_ABS = 0x20
 _BPF_JMP_JEQ_K = 0x15
 _BPF_RET_K = 0x06
+_SECCOMP_RET_KILL_PROCESS = 0x80000000
 _SECCOMP_RET_ERRNO = 0x00050000
 _SECCOMP_RET_ALLOW = 0x7FFF0000
+_AUDIT_ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}
 
 EXIT_UNAVAILABLE = 125
 
@@ -185,7 +187,13 @@ def _deny_network(libc) -> None:
     numbers = _NETWORK_SYSCALLS.get(platform.machine().lower())
     if not numbers:
         raise OSError(errno.ENOTSUP, "network confinement is unsupported on this architecture")
-    instructions = [_SockFilter(_BPF_LD_W_ABS, 0, 0, 0)]
+    architecture = platform.machine().lower()
+    instructions = [
+        _SockFilter(_BPF_LD_W_ABS, 0, 0, 4),
+        _SockFilter(_BPF_JMP_JEQ_K, 1, 0, _AUDIT_ARCH[architecture]),
+        _SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_KILL_PROCESS),
+        _SockFilter(_BPF_LD_W_ABS, 0, 0, 0),
+    ]
     for number in numbers:
         instructions.append(_SockFilter(_BPF_JMP_JEQ_K, 0, 1, number))
         instructions.append(_SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_ERRNO | errno.EPERM))
