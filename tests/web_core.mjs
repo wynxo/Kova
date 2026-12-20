@@ -69,7 +69,10 @@ const sandbox = {
   document: {listeners: {}, getElementById: $, createElement: tag => new Element(tag), createTextNode: text => { const e = new Element('#text'); e.textContent = text; return e; },
     querySelectorAll: () => [], addEventListener(type, fn) { this.listeners[type] = fn; }, body: new Element(), documentElement: new Element(),
     get activeElement() { return focusedElement; }},
-  window: {listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; }}, location: {hash: ''},
+  window: {listeners: {},
+    KovaReasoning: {shown: () => true, expanded: () => false,
+      seconds: ms => Math.max(1, Math.round(ms / 1000))},
+    addEventListener(type, fn) { this.listeners[type] = fn; }}, location: {hash: ''},
   performance, URLSearchParams, TextDecoder, AbortController, console, FormData, File, innerWidth: 1200, innerHeight: 800,
   requestAnimationFrame: fn => { fn(); }, setTimeout() {}, clearTimeout() {}, setInterval() {},
   localStorage: {
