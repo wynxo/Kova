@@ -1153,10 +1153,12 @@ class Agent:
                                                    'stream': 'combined', 'sequence': sequence,
                                                    'chunk': chunk}
                                         result = await command_task
-                                    except asyncio.CancelledError:
-                                        command_task.cancel()
-                                        await asyncio.gather(command_task, return_exceptions=True)
-                                        raise
+                                    finally:
+                                        # Also stop the process if the consumer closes the turn
+                                        # generator (for example, an SSE client disconnect).
+                                        if not command_task.done():
+                                            command_task.cancel()
+                                            await asyncio.gather(command_task, return_exceptions=True)
                                 else:
                                     result = await parallel.call_tool(tools[name], args)
                                 if name == 'update_plan':
