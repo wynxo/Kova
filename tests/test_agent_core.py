@@ -272,13 +272,22 @@ def real_server(tmp_path, scripts):
 
 
 def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sandbox):
-    command = python_command("import time; print('first', flush=True); time.sleep(.15); print('second', flush=True)")
+    command = python_command(
+        "import time; from pathlib import Path; print('first', flush=True); "
+        "time.sleep(.4); Path('finished').write_text('yes'); print('second', flush=True)")
     with real_server(tmp_path, [tool('run_command', {'command': command}), text('Finished')]) as (client, cfg, fake, app):
         chat = client.create_chat(permission='full')
-        events = list(client.stream_message(chat['id'], 'run it'))
+        events = []
+        saw_live_output = False
+        for event in client.stream_message(chat['id'], 'run it'):
+            events.append(event)
+            if event['type'] == 'tool_output' and not saw_live_output:
+                assert not (cfg.files_path / 'finished').exists(), 'output must arrive before process exit'
+                saw_live_output = True
         chunks = [event for event in events if event['type'] == 'tool_output']
         result_index = next(i for i, event in enumerate(events) if event['type'] == 'tool_result')
-        assert chunks and all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
+        assert saw_live_output and chunks
+        assert all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
         assert ''.join(event['chunk'] for event in chunks) == 'first\\nsecond\\n'
         assert all(event['stream'] == 'combined' for event in chunks)
         assert events[result_index]['ok']
