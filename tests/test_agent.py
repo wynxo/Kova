@@ -5,7 +5,7 @@ from datetime import datetime
 import httpx
 import pytest
 
-from kova.agent import Agent, select_tools, trim_history
+from kova.agent import Agent, bound_run_command_result, select_tools, trim_history
 from kova.config import load_config
 from kova.memory import Memory
 from kova.store import Store
@@ -34,6 +34,20 @@ async def run(setup, scripts, message='hello'):
 def _sent_tools(fake, request=0):
     """The tool names of one request the model received."""
     return [t['function']['name'] for t in fake.requests[request].get('tools', [])]
+
+
+
+def test_run_command_result_is_bounded_without_breaking_json():
+    import json
+
+    original = {'ok': True, 'output': ('line\\n' * 12_000), 'exit_code': 0,
+                'truncated': False, 'sandboxed': False, 'cwd': '/tmp'}
+    bounded = bound_run_command_result(json.dumps(original), limit=500)
+    parsed = json.loads(bounded)
+    assert len(bounded) <= 500
+    assert parsed['ok'] is True
+    assert parsed['truncated'] is True
+    assert len(parsed['output']) < len(original['output'])
 
 
 def test_select_tools():
