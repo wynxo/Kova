@@ -48,7 +48,8 @@ _MAKE_BLOCK = 1 << 11
 _MAKE_SYM = 1 << 12
 _REFER = 1 << 13     # ABI 2: rename/link across directories
 _TRUNCATE = 1 << 14  # ABI 3: truncate(2)
-_DEVICE_RIGHTS = _READ_FILE | _WRITE_FILE | _TRUNCATE
+_DEVICE_READ_WRITE_RIGHTS = _READ_FILE | _WRITE_FILE | _TRUNCATE
+_DEVICE_WRITE_RIGHTS = _WRITE_FILE | _TRUNCATE
 
 # seccomp syscall numbers for supported Linux ABIs. Deny socket creation and
 # every operation that can use an inherited socket, including UDP send/receive.
@@ -104,14 +105,16 @@ def abi_version() -> int:
     return _abi
 
 
-def available() -> bool:
-    """True when filesystem and network confinement can both be installed."""
-    return abi_version() > 0 and platform.machine().lower() in _NETWORK_SYSCALLS
+def available(*, strict: bool = False) -> bool:
+    """True when the requested filesystem confinement can be installed."""
+    return abi_version() > 0 and (not strict or platform.machine().lower() in _NETWORK_SYSCALLS)
 
 
-def _rights(abi: int) -> int:
-    rights = (_READ_RIGHTS | _WRITE_FILE | _REMOVE_DIR | _REMOVE_FILE | _MAKE_CHAR | _MAKE_DIR | _MAKE_REG
+def _rights(abi: int, *, strict: bool = False) -> int:
+    rights = (_WRITE_FILE | _REMOVE_DIR | _REMOVE_FILE | _MAKE_CHAR | _MAKE_DIR | _MAKE_REG
               | _MAKE_SOCK | _MAKE_FIFO | _MAKE_BLOCK | _MAKE_SYM)
+    if strict:
+        rights |= _READ_RIGHTS
     if abi >= 2:
         rights |= _REFER
     if abi >= 3:
@@ -206,13 +209,13 @@ def _deny_network(libc) -> None:
            "prctl(SECCOMP_MODE_FILTER)")
 
 
-def apply(root: Path) -> None:
-    """Confine the current process; raises OSError when it cannot be done."""
+def apply(root: Path, *, strict: bool = False) -> None:
+    """Apply filesystem confinement, with optional read/network isolation."""
     abi = abi_version()
-    if not available():
-        raise OSError(errno.ENOTSUP, "required filesystem/network confinement is not available")
+    if not available(strict=strict):
+        raise OSError(errno.ENOTSUP, "required command confinement is not available")
     libc = _libc()
-    rights = _rights(abi)
+    rights = _rights(abi, strict=strict)
     ruleset = _RulesetAttr(rights)
     descriptor = _check(libc.syscall(_SYS_CREATE_RULESET, ctypes.byref(ruleset),
                                      ctypes.sizeof(ruleset), 0),
@@ -220,22 +223,28 @@ def apply(root: Path) -> None:
     try:
         for directory in writable_roots(root):
             _allow(libc, descriptor, directory, rights)
-        for path in readable_roots(root):
-            _allow(libc, descriptor, path, _READ_RIGHTS if path.is_dir() else _READ_FILE)
-        _allow(libc, descriptor, Path("/dev/null"), _DEVICE_RIGHTS & rights)
+        if strict:
+            for path in readable_roots(root):
+                _allow(libc, descriptor, path, _READ_RIGHTS if path.is_dir() else _READ_FILE)
+        device_rights = _DEVICE_READ_WRITE_RIGHTS if strict else _DEVICE_WRITE_RIGHTS
+        _allow(libc, descriptor, Path("/dev/null"), device_rights & rights)
         _check(libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "prctl(NO_NEW_PRIVS)")
         _check(libc.syscall(_SYS_RESTRICT_SELF, descriptor, 0), "landlock_restrict_self")
-        _deny_network(libc)
+        if strict:
+            _deny_network(libc)
     finally:
         os.close(descriptor)
 
 
-def wrap(argv: list[str], root: Path, status_fd: int | None = None) -> list[str] | None:
-    """The argv that applies the sandbox and then runs ``argv``, or None."""
-    if not available():
+def wrap(argv: list[str], root: Path, status_fd: int | None = None, *,
+         strict: bool = False) -> list[str] | None:
+    """Build the wrapper command for the requested sandbox policy."""
+    if not available(strict=strict):
         return None
     status = ["--status-fd", str(status_fd)] if status_fd is not None else []
-    return [sys.executable, "-m", "kova.sandbox", *status, str(Path(root).resolve()), "--", *argv]
+    mode = ["--strict"] if strict else []
+    return [sys.executable, "-m", "kova.sandbox", *status, *mode,
+            str(Path(root).resolve()), "--", *argv]
 
 
 def main(args: list[str] | None = None) -> int:
@@ -245,12 +254,16 @@ def main(args: list[str] | None = None) -> int:
     if arguments[:1] == ["--status-fd"]:
         status_fd = int(arguments[1])
         arguments = arguments[2:]
+    strict = False
+    if arguments[:1] == ["--strict"]:
+        strict = True
+        arguments = arguments[1:]
     if len(arguments) < 3 or arguments[1] != "--":
-        sys.stderr.write("usage: python -m kova.sandbox ROOT -- COMMAND [ARG...]\n")
+        sys.stderr.write("usage: python -m kova.sandbox [--strict] ROOT -- COMMAND [ARG...]\n")
         return 2
     root, command = Path(arguments[0]), arguments[2:]
     try:
-        apply(root)
+        apply(root, strict=strict)
     except OSError as exc:
         # Never fall through to an unconfined exec: a broken sandbox is an error.
         sys.stderr.write(f"kova: could not establish the command sandbox: {exc}\n")
