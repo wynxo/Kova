@@ -103,6 +103,12 @@ const thinking = {value: 'thunderstorm',
   choice() { return this.value; },
   setChoice(next) { this.value = next; }};
 const window = {KovaThemeEditor: themeEditor, KovaThemeGallery: themeGallery, KovaReasoning: reasoning, KovaTheme: themeEngine, KovaTypography: typography, KovaMotion: motion, KovaThinking: thinking};
+const settingsCss = readFileSync(new URL('../src/kova/web_assets/settings.css', import.meta.url), 'utf8');
+assert.match(settingsCss, /\.settings-search:has\(input:focus-visible\)/,
+  'the search wrapper only highlights when the input has visible keyboard focus');
+assert.doesNotMatch(settingsCss, /\.settings-search:focus-within/,
+  'programmatic focus on opening Settings does not highlight the wrapper');
+
 const sandbox = {document, window, console, URLSearchParams};
 vm.runInNewContext(readFileSync(new URL('../src/kova/web_assets/settings.js', import.meta.url), 'utf8'), sandbox);
 const $ = id => document.getElementById(id);
