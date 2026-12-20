@@ -857,6 +857,11 @@ def create_app(
         it writes, so earlier attempts stay stored as alternatives.
         """
         queue: asyncio.Queue[dict | None] = asyncio.Queue()
+        stream_connected = True
+
+        def enqueue(event: dict | None) -> None:
+            if stream_connected:
+                enqueue(event)
 
         async def run_turn() -> None:
             """Drive the turn to completion even if the client disconnects."""
@@ -867,7 +872,7 @@ def create_app(
                     async with chat_lock(chat_id):
                         chat = app.state.store.get_chat(chat_id)
                         if chat is None:
-                            queue.put_nowait({"type": "error", "message": "chat was deleted"})
+                            enqueue({"type": "error", "message": "chat was deleted"})
                             return
                         # A direct bot chat answers as its bot; a missing or
                         # broken bot falls back to the default assistant.
@@ -894,18 +899,18 @@ def create_app(
                             async for event in events:
                                 app.state.conversation_states.transition(chat_id, event.get("type", ""))
                                 if event.get('type') in {'done', 'error'} and records:
-                                    queue.put_nowait({'type': 'egress', 'items': list(records)})
+                                    enqueue({'type': 'egress', 'items': list(records)})
                                 if event.get('type') == 'done':
                                     event['alternatives'] = app.state.store.turn_alternatives(chat_id)
-                                queue.put_nowait(event)
+                                enqueue(event)
                         finally:
                             group_turn_events.pop(chat_id, None)
                             app.state.conversation_states.transition(chat_id, "turn_end")
                 except asyncio.CancelledError:
-                    queue.put_nowait({"type": "stopped"})
+                    enqueue({"type": "stopped"})
                     raise
                 except Exception as exc:  # never leave the stream without an ending
-                    queue.put_nowait({"type": "error", "message": str(exc)})
+                    enqueue({"type": "error", "message": str(exc)})
                 finally:
                     if app.state.steering.get(chat_id) is steering:
                         app.state.steering.pop(chat_id, None)
@@ -913,7 +918,7 @@ def create_app(
                     # lost: it becomes the next message in the chat's queue.
                     for message in steering.take():
                         app.state.store.queue_message(chat_id, message, capabilities=steering.capabilities)
-                    queue.put_nowait(None)
+                    enqueue(None)
 
         task = asyncio.create_task(run_turn())
         app.state.turns.add(task)
@@ -925,16 +930,30 @@ def create_app(
             tasks.discard(done)
             if not tasks:
                 app.state.chat_turns.pop(chat_id, None)
-            queue.put_nowait(None)  # also handles cancellation before task startup
+            enqueue(None)  # also handles cancellation before task startup
 
         task.add_done_callback(finished)
 
         async def drain() -> AsyncIterator[str]:
-            while True:
-                event = await queue.get()
-                if event is None:
-                    return
-                yield _sse(event)
+            nonlocal stream_connected
+            try:
+                while True:
+                    event = await queue.get()
+                    if event is None:
+                        return
+                    yield _sse(event)
+            finally:
+                # The agent task intentionally outlives this HTTP stream so
+                # its final answer is still persisted. Once the client leaves,
+                # however, its UI-only event backlog has no consumer.
+                stream_connected = False
+                if group_turn_events.get(chat_id) is queue:
+                    group_turn_events.pop(chat_id, None)
+                while True:
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
 
         return StreamingResponse(drain(), media_type="text/event-stream")
 
