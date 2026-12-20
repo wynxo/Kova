@@ -57,6 +57,16 @@ def test_tool_names_are_namespaced_and_function_safe():
     assert len(mcp.tool_name("s", "x" * 200)) == mcp.MAX_TOOL_NAME
 
 
+def test_colliding_tool_names_get_stable_unique_names():
+    raw = [{"name": "read.file"}, {"name": "read/file"},
+           {"name": "x" * 70 + "first"}, {"name": "x" * 70 + "second"}]
+    names = mcp._tool_name_map("server", raw)
+    assert len(set(names.values())) == len(raw)
+    assert all(len(name) <= mcp.MAX_TOOL_NAME for name in names.values())
+    assert names == mcp._tool_name_map("server", list(reversed(raw)))
+    assert names["read.file"] != names["read/file"]
+
+
 @pytest.mark.parametrize("server, reason", [
     (McpServerEntry(name="bad name", command="x"), "names use"),
     (McpServerEntry(name="a__b", command="x"), "names use"),
