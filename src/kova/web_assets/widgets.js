@@ -33,7 +33,7 @@
           data.value < 0 || data.value > data.max ||
           (data.text !== undefined && !string(data.text))) return null;
       const percent = Math.round(data.value / data.max * 100);
-      return `<section class="kova-widget kova-widget-progress" role="group" aria-label="${escape(data.title)}"><p class="kova-widget-heading"><strong>${escape(data.title)}</strong><span>${percent}%</span></p><div class="kova-widget-track" role="meter" aria-valuemin="0" aria-valuemax="${data.max}" aria-valuenow="${data.value}" aria-label="${escape(data.title)}"><span style="width:${percent}%"></span></div>${data.text ? `<p>${escape(data.text)}</p>` : ''}</section>`;
+      return `<section class="kova-widget kova-widget-progress" role="group" aria-label="${escape(data.title)}"><p class="kova-widget-heading"><strong>${escape(data.title)}</strong><span>${percent}%</span></p><progress max="${data.max}" value="${data.value}" aria-label="${escape(data.title)}"></progress>${data.text ? `<p>${escape(data.text)}</p>` : ''}</section>`;
     }
     if (data.type === 'table') {
       if (!keys(data, ['version','type','title','columns','rows']) ||
