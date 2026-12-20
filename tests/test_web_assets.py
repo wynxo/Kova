@@ -299,3 +299,12 @@ def test_app_js_posts_messages_through_the_toast_component() -> None:
     assert "severity: 'error'" in text, "errors ask the component for the sticky severity"
     assert "label: 'Undo'" in text, "the action button has no real user"
     assert "sticky: true" in text, "reminders must not expire"
+
+
+def test_app_routes_live_file_edit_events_to_tool_cards() -> None:
+    app = APP_JS.read_text(encoding="utf-8")
+    cards = (ASSETS / "tool-cards.js").read_text(encoding="utf-8")
+    assert "kind === 'file_edit_started'" in app
+    assert "toolGroup?.fileEvent(event)" in app
+    assert "function fileEvent(event)" in cards
+    assert "Writing " in cards and "Saved " in cards and "Write failed: " in cards
