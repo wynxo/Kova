@@ -84,6 +84,20 @@ def test_format_result_covers_content_kinds():
 
 # -- stdio ----------------------------------------------------------------------
 
+def test_tool_listing_rejects_more_pages_than_the_safety_limit(tmp_path):
+    client = mcp.McpClient(stdio(), tmp_path)
+    requests = []
+
+    def request(method, params=None, timeout=mcp.CONNECT_TIMEOUT):
+        requests.append(params or {})
+        return {"tools": [{"name": f"tool_{len(requests)}"}], "nextCursor": str(len(requests))}
+
+    client.request = request
+    with pytest.raises(mcp.McpError, match="refusing a partial tool list"):
+        client.list_tools()
+    assert len(requests) == mcp._MAX_PAGES
+
+
 def test_stdio_lists_every_page_and_calls_tools(manager):
     made = manager(stdio(env={"FAKE_MCP_TOKEN": "secret-value"}))
     tools = made.tools()
