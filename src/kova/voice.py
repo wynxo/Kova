@@ -24,6 +24,10 @@ from pathlib import Path
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 #: Longest clip accepted, in seconds.
 MAX_SECONDS = 60
+PROBE_TIMEOUT = 15
+CONVERSION_TIMEOUT = 30
+TRANSCRIPTION_TIMEOUT = 300
+SUPPORTED_AUDIO_FORMATS = frozenset({"webm", "wav", "mp3", "m4a", "mp4", "ogg", "flac", "mpeg"})
 #: whisper.cpp's audio expects 16 kHz mono 16-bit PCM.
 SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2
@@ -76,36 +80,56 @@ def _which(*names: str) -> str | None:
     return None
 
 
-def format_audio(audio: bytes, fmt: str = "webm") -> bytes:
-    """Normalise uploaded audio to 16 kHz mono 16-bit PCM WAV for whisper.cpp.
-
-    Returns raw WAV bytes. ``fmt`` is accepted for API symmetry; whisper.cpp's
-    loader reads PCM WAV, so conversion always targets that. A short or clipped
-    clip raises :class:`TranscriptionError` rather than feeding the model junk.
-    """
+def format_audio(audio: bytes, fmt: str = "webm", *, max_seconds: int = MAX_SECONDS) -> bytes:
+    """Normalise a bounded audio clip to 16 kHz mono 16-bit PCM WAV."""
     if not audio:
         raise TranscriptionError("No audio sent.")
+    fmt = (fmt or "webm").lower().lstrip(".")
+    if fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise TranscriptionError("Unsupported audio format.")
+    if isinstance(max_seconds, bool) or not 1 <= max_seconds <= MAX_SECONDS:
+        raise TranscriptionError(f"Audio duration limit must be between 1 and {MAX_SECONDS} seconds.")
 
     with tempfile.TemporaryDirectory(prefix="kova-voice-") as tmp:
         src = Path(tmp) / f"in.{fmt}"
         dst = Path(tmp) / "out.wav"
         src.write_bytes(audio)
         try:
-            subprocess.run(
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=noprint_wrappers=1:nokey=1", str(src)],
+                capture_output=True, text=True, timeout=PROBE_TIMEOUT, check=False,
+            )
+        except FileNotFoundError as exc:
+            raise TranscriptionError("ffprobe is not installed.") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise TranscriptionError("Audio inspection timed out.") from exc
+        try:
+            duration = float(probe.stdout.strip()) if probe.returncode == 0 else float("nan")
+        except (TypeError, ValueError):
+            duration = float("nan")
+        if not (duration >= 0):
+            raise TranscriptionError("The audio duration could not be determined.")
+        if duration > max_seconds:
+            raise TranscriptionError(f"Audio is too long ({duration:.1f}s). The limit is {max_seconds}s.")
+        try:
+            converted = subprocess.run(
                 ["ffmpeg", "-y", "-i", str(src),
                  "-acodec", "pcm_s16le", "-ar", str(SAMPLE_RATE),
                  "-ac", str(CHANNELS), str(dst)],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=CONVERSION_TIMEOUT, check=False,
             )
         except FileNotFoundError as exc:
             raise TranscriptionError("ffmpeg is not installed.") from exc
-        if not dst.exists():
+        except subprocess.TimeoutExpired as exc:
+            raise TranscriptionError("Audio conversion timed out.") from exc
+        if converted.returncode != 0 or not dst.exists():
             raise TranscriptionError("The audio could not be converted.")
         data = dst.read_bytes()
     if len(data) < 44:
         raise TranscriptionError("The audio is empty.")
     return data
-
 
 class LocalTranscriber:
     """whisper.cpp transcription over ffmpeg-normalised audio."""
@@ -121,7 +145,7 @@ class LocalTranscriber:
                 "on-device speech-to-text.")
 
     def transcribe(self, audio: bytes, fmt: str = "webm") -> TranscriptionResult:
-        pcm = format_audio(audio, fmt)
+        pcm = format_audio(audio, fmt, max_seconds=self.max_seconds)
         with tempfile.TemporaryDirectory(prefix="kova-voice-") as tmp:
             src = Path(tmp) / "in.wav"  # format_audio already returned 16 kHz mono WAV
             out = Path(tmp) / "out.txt"
@@ -132,10 +156,15 @@ class LocalTranscriber:
                 "--no-gpu", "-otxt", "-of", str(out.with_suffix("")),
             ]
             try:
-                subprocess.run(cmd, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, check=False)
+                completed = subprocess.run(cmd, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL,
+                                           timeout=TRANSCRIPTION_TIMEOUT, check=False)
             except FileNotFoundError as exc:
                 raise TranscriptionError("whisper-cli is not installed.") from exc
+            except subprocess.TimeoutExpired as exc:
+                raise TranscriptionError("Audio transcription timed out.") from exc
+            if completed.returncode != 0:
+                raise TranscriptionError("Audio transcription failed.")
             if not out.exists():
                 raise TranscriptionError("The transcription failed.")
             text = out.read_text(encoding="utf-8").strip()
