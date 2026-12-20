@@ -106,9 +106,28 @@ def abi_version() -> int:
     return _abi
 
 
-def available(*, strict: bool = False) -> bool:
-    """True when the requested filesystem confinement can be installed."""
-    return abi_version() > 0 and (not strict or platform.machine().lower() in _NETWORK_SYSCALLS)
+def available(*, strict: bool = False, root: Path | None = None) -> bool:
+    """True when the requested filesystem confinement can be installed.
+
+    Strict mode must never grant the entire home directory (or an ancestor
+    containing it) as a writable project root: that would expose credentials
+    such as ~/.ssh despite the read boundary.
+    """
+    if abi_version() <= 0:
+        return False
+    if not strict:
+        return True
+    if platform.machine().lower() not in _NETWORK_SYSCALLS:
+        return False
+    if root is not None:
+        try:
+            project = Path(root).expanduser().resolve()
+            home = Path.home().resolve()
+            if project == home or home.is_relative_to(project):
+                return False
+        except (OSError, RuntimeError):
+            return False
+    return True
 
 
 def _rights(abi: int, *, strict: bool = False) -> int:
@@ -220,7 +239,7 @@ def _deny_network(libc) -> None:
 def apply(root: Path, *, strict: bool = False) -> None:
     """Apply filesystem confinement, with optional read/network isolation."""
     abi = abi_version()
-    if not available(strict=strict):
+    if not available(strict=strict, root=root):
         raise OSError(errno.ENOTSUP, "required command confinement is not available")
     libc = _libc()
     rights = _rights(abi, strict=strict)
