@@ -211,9 +211,9 @@ assert.ok(hostile.innerHTML.includes('&lt;img'), 'widget strings are HTML-escape
 assert.equal(hostile.querySelector('img'), null, 'widget payload cannot inject markup');
 const progress = render('```kova-widget\\n' + JSON.stringify({version:1,type:'progress',title:'Tasks',value:3,max:4}) + '\\n```');
 assert.equal(progress.querySelector('progress').getAttribute('value'), '3', 'progress uses native semantics');
-const table = render('```kova-widget\\n' + JSON.stringify({version:1,type:'table',title:'Checks',columns:['Name','State'],rows:[['Tests','Passed']]}) + '\\n```');
-assert.equal(table.querySelectorAll('th').length, 2, 'table headers render');
-assert.equal(table.querySelector('td').textContent, 'Tests');
+const widgetTable = render('```kova-widget\\n' + JSON.stringify({version:1,type:'table',title:'Checks',columns:['Name','State'],rows:[['Tests','Passed']]}) + '\\n```');
+assert.equal(widgetTable.querySelectorAll('th').length, 2, 'table headers render');
+assert.equal(widgetTable.querySelector('td').textContent, 'Tests');
 assert.equal(Widgets.render(JSON.stringify({version:1,type:'unknown',title:'Nope'})), null, 'unknown types are rejected');
 assert.equal(Widgets.render(JSON.stringify({version:1,type:'card',title:'x',text:'y',html:'<b>unsafe</b>'})), null, 'unknown properties are rejected');
 assert.equal(Widgets.render(JSON.stringify({version:1,type:'progress',title:'Bad',value:5,max:2})), null, 'invalid progress values are rejected');
