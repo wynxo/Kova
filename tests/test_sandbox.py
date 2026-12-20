@@ -14,7 +14,8 @@ from kova.tools.commands import run_command
 
 
 def test_abi_and_availability_agree():
-    assert sandbox.available() is (sandbox.abi_version() > 0)
+    supported = sandbox.abi_version() > 0 and sandbox.platform.machine().lower() in sandbox._NETWORK_SYSCALLS
+    assert sandbox.available() is supported
 
 
 def test_env_can_disable_the_sandbox(monkeypatch):
