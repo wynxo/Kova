@@ -23,14 +23,19 @@ class ToolCallDelta(TypedDict):
 
 
 class EventBus:
-    """Deliver a dict to every subscriber without blocking the publisher."""
+    """Deliver events without letting slow subscribers accumulate unbounded backlog."""
 
-    def __init__(self) -> None:
+    DEFAULT_QUEUE_SIZE = 256
+
+    def __init__(self, max_queue_size: int = DEFAULT_QUEUE_SIZE) -> None:
+        if max_queue_size < 1:
+            raise ValueError("max_queue_size must be positive")
+        self.max_queue_size = max_queue_size
         self._subscribers: list[asyncio.Queue[dict]] = []
         self._lock = threading.Lock()
 
     def subscribe(self) -> asyncio.Queue[dict]:
-        queue: asyncio.Queue[dict] = asyncio.Queue()
+        queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=self.max_queue_size)
         with self._lock:
             self._subscribers.append(queue)
         return queue
@@ -46,6 +51,13 @@ class EventBus:
         with self._lock:
             queues = list(self._subscribers)
         for queue in queues:
+            if queue.full():
+                # Keep the latest state/progress notifications for a slow or
+                # suspended browser instead of retaining an unbounded backlog.
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
             queue.put_nowait(event)
 
 
