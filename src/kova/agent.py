@@ -1175,14 +1175,15 @@ class Agent:
                         stored(chat_id, 'tool', result, tool_call_id=call['id'])
                         event = {'type': 'tool_result', 'id': call['id'], 'name': name, 'ok': ok, 'summary': result[:200], 'output': full_output}
                         if name in {'write_file', 'edit_file'}:
-                            if ok and tracker is not None:
-                                # A presentation failure must never fail a successful write.
-                                try:
-                                    change = await asyncio.to_thread(tracker.diff_for, args.get('path', ''))
-                                    if change is not None:
-                                        event['file_change'] = change
-                                except Exception:
-                                    pass
+                            if ok:
+                                if tracker is not None:
+                                    # A presentation failure must never fail a successful write.
+                                    try:
+                                        change = await asyncio.to_thread(tracker.diff_for, args.get('path', ''))
+                                        if change is not None:
+                                            event['file_change'] = change
+                                    except Exception:
+                                        pass
                                 yield {'type': 'file_edit_completed', 'id': call['id'],
                                        'path': args.get('path', ''), 'operation': name,
                                        'phase': 'applied', 'file_change': event.get('file_change')}
