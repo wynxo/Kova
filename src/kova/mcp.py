@@ -37,6 +37,7 @@ access. A server with ``sandbox = true`` runs under the Landlock sandbox
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import os
 import re
@@ -106,8 +107,16 @@ def validate_server(server: McpServer) -> None:
 
 
 def tool_name(server: str, tool: str) -> str:
-    """The Kova name of a server's tool: ``server__tool``, made function-name safe."""
-    return f"{server}{SEPARATOR}{_UNSAFE.sub('_', tool)}"[:MAX_TOOL_NAME]
+    """Return a stable, function-safe MCP name without normalization collisions."""
+    original = f"{server}{SEPARATOR}{tool}"
+    safe = f"{server}{SEPARATOR}{_UNSAFE.sub('_', tool)}"
+    if safe == original and len(safe) <= MAX_TOOL_NAME:
+        return safe
+    # Keep ordinary names backwards-compatible; names that need normalization
+    # or truncation get a digest so distinct upstream names stay addressable.
+    suffix = hashlib.sha256(original.encode("utf-8")).hexdigest()[:8]
+    prefix = safe[:MAX_TOOL_NAME - len(suffix) - 1].rstrip("_")
+    return f"{prefix}_{suffix}"
 
 
 def _connection_key(server: McpServer) -> tuple:
