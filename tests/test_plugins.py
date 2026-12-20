@@ -143,6 +143,36 @@ def test_parse_manifest_from_a_directory_without_one_fails(tmp_path):
 # Install, list, enable, disable, remove, update
 # ---------------------------------------------------------------------------
 
+
+def test_copy_tree_rejects_symlinks_outside_plugin_source(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    secret = tmp_path / "outside-secret.txt"
+    secret.write_text("do not copy")
+    try:
+        (source / "leak.txt").symlink_to(secret)
+    except OSError:
+        pytest.skip("symlink creation is not available on this platform")
+    target = tmp_path / "target"
+    with pytest.raises(plugins.PluginError, match="symlink escapes"):
+        plugins._copy_tree(source, target)
+    assert not target.exists()
+
+
+def test_copy_tree_preserves_safe_relative_symlinks(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "real.txt").write_text("inside plugin")
+    try:
+        (source / "alias.txt").symlink_to("real.txt")
+    except OSError:
+        pytest.skip("symlink creation is not available on this platform")
+    target = tmp_path / "target"
+    plugins._copy_tree(source, target)
+    assert (target / "alias.txt").is_symlink()
+    assert (target / "alias.txt").read_text() == "inside plugin"
+
+
 def test_install_copies_into_kova_home_and_records_state(tmp_path):
     plugin = plugins.install(write_plugin(tmp_path / "src"), tmp_path, confirm=lambda p: True)
 
