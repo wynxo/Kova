@@ -1,11 +1,10 @@
 """Kernel confinement for ``run_command`` (Linux Landlock).
 
 A safe command runs without an approval prompt only when the operating system
-can promise that it cannot write outside the chat's working folder. Landlock
-does that without root, cgroups or containers: the process keeps read and
-execute access to the machine but may only create, change, rename or remove
-files under the allowed roots. A missing or disabled Landlock therefore means
-"ask the user", never "run it anyway".
+can confine filesystem reads/writes and deny socket networking. Landlock limits
+filesystem access to explicit project/runtime roots; a seccomp filter blocks
+socket syscalls. If either boundary cannot be established, commands require
+approval instead of running with weaker isolation.
 
 The policy lives in ``permissions.needs_approval``; this module only answers
 "can we confine?" and builds the wrapper that applies the boundary in the
@@ -17,6 +16,7 @@ from __future__ import annotations
 import ctypes
 import errno
 import os
+import platform
 import sys
 import tempfile
 from pathlib import Path
@@ -31,9 +31,11 @@ _CREATE_RULESET_VERSION = 1
 _RULE_PATH_BENEATH = 1
 _PR_SET_NO_NEW_PRIVS = 38
 
-# Filesystem rights that can change the user's data. Reads and execution stay
-# untouched, so ordinary tools work while nothing outside the allowed roots is
-# created, altered or deleted.
+# Filesystem rights are handled explicitly: project/temp roots are readable
+# and writable; system runtime roots are read-only; everything else is denied.
+_READ_FILE = 1 << 2
+_READ_DIR = 1 << 3
+_READ_RIGHTS = _READ_FILE | _READ_DIR
 _WRITE_FILE = 1 << 1
 _REMOVE_DIR = 1 << 4
 _REMOVE_FILE = 1 << 5
@@ -46,7 +48,25 @@ _MAKE_BLOCK = 1 << 11
 _MAKE_SYM = 1 << 12
 _REFER = 1 << 13     # ABI 2: rename/link across directories
 _TRUNCATE = 1 << 14  # ABI 3: truncate(2)
-_DEVICE_RIGHTS = _WRITE_FILE | _TRUNCATE
+_DEVICE_READ_WRITE_RIGHTS = _READ_FILE | _WRITE_FILE | _TRUNCATE
+_DEVICE_WRITE_RIGHTS = _WRITE_FILE | _TRUNCATE
+
+# seccomp syscall numbers for supported Linux ABIs. Deny socket creation and
+# every operation that can use an inherited socket, including UDP send/receive.
+_NETWORK_SYSCALLS = {
+    "x86_64": (41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 288, 299, 307, 425, 426, 427),
+    "aarch64": (198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 242, 243, 269, 425, 426, 427),
+}
+_PR_SET_SECCOMP = 22
+_SECCOMP_MODE_FILTER = 2
+_BPF_LD_W_ABS = 0x20
+_BPF_JMP_JEQ_K = 0x15
+_BPF_JMP_JSET_K = 0x45
+_BPF_RET_K = 0x06
+_SECCOMP_RET_KILL_PROCESS = 0x80000000
+_SECCOMP_RET_ERRNO = 0x00050000
+_SECCOMP_RET_ALLOW = 0x7FFF0000
+_AUDIT_ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}
 
 EXIT_UNAVAILABLE = 125
 
@@ -86,14 +106,35 @@ def abi_version() -> int:
     return _abi
 
 
-def available() -> bool:
-    """True when commands can be confined instead of merely approved."""
-    return abi_version() > 0
+def available(*, strict: bool = False, root: Path | None = None) -> bool:
+    """True when the requested filesystem confinement can be installed.
+
+    Strict mode must never grant the entire home directory (or an ancestor
+    containing it) as a writable project root: that would expose credentials
+    such as ~/.ssh despite the read boundary.
+    """
+    if abi_version() <= 0:
+        return False
+    if not strict:
+        return True
+    if platform.machine().lower() not in _NETWORK_SYSCALLS:
+        return False
+    if root is not None:
+        try:
+            project = Path(root).expanduser().resolve()
+            home = Path.home().resolve()
+            if project == home or home.is_relative_to(project):
+                return False
+        except (OSError, RuntimeError):
+            return False
+    return True
 
 
-def _rights(abi: int) -> int:
+def _rights(abi: int, *, strict: bool = False) -> int:
     rights = (_WRITE_FILE | _REMOVE_DIR | _REMOVE_FILE | _MAKE_CHAR | _MAKE_DIR | _MAKE_REG
               | _MAKE_SOCK | _MAKE_FIFO | _MAKE_BLOCK | _MAKE_SYM)
+    if strict:
+        rights |= _READ_RIGHTS
     if abi >= 2:
         rights |= _REFER
     if abi >= 3:
@@ -122,27 +163,86 @@ def _allow(libc, ruleset: int, path: Path, allowed: int) -> None:
         os.close(descriptor)
 
 
-def writable_roots(root: Path) -> list[Path]:
-    """Directories a confined command may write: its folder and temp space."""
-    candidates = [Path(root), Path(tempfile.gettempdir()), Path("/tmp"), Path("/var/tmp")]
+def _existing_paths(candidates: list[Path], *, directories_only: bool) -> list[Path]:
     roots: list[Path] = []
     for candidate in candidates:
         try:
             resolved = candidate.expanduser().resolve()
+            valid = resolved.is_dir() if directories_only else resolved.exists()
         except OSError:
             continue
-        if resolved.is_dir() and resolved not in roots:
+        if valid and resolved not in roots:
             roots.append(resolved)
     return roots
 
 
-def apply(root: Path) -> None:
-    """Confine the current process; raises OSError when it cannot be done."""
+def writable_roots(root: Path) -> list[Path]:
+    """Directories a confined command may read/write: project and temp space."""
+    return _existing_paths(
+        [Path(root), Path(tempfile.gettempdir()), Path("/tmp"), Path("/var/tmp")],
+        directories_only=True,
+    )
+
+
+def readable_roots(root: Path) -> list[Path]:
+    """Minimal read-only runtime paths; notably excludes the user's home and /etc."""
+    del root
+    return _existing_paths(
+        [Path("/usr"), Path("/bin"), Path("/sbin"), Path("/lib"), Path("/lib64"),
+         Path(sys.prefix), Path(sys.base_prefix), Path(__file__).resolve().parents[1],
+         Path(__file__).resolve().parents[2] / "tests",
+         Path("/etc/ssl/certs"), Path("/etc/ld.so.cache"), Path("/etc/localtime"),
+         Path("/dev/null"), Path("/dev/zero"), Path("/dev/urandom"), Path("/dev/random")],
+        directories_only=False,
+    )
+
+
+class _SockFilter(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_uint16), ("jt", ctypes.c_uint8),
+                ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32)]
+
+
+class _SockFprog(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_uint16), ("filters", ctypes.POINTER(_SockFilter))]
+
+
+def _deny_network(libc) -> None:
+    """Install a seccomp filter that denies socket creation and socket I/O."""
+    numbers = _NETWORK_SYSCALLS.get(platform.machine().lower())
+    if not numbers:
+        raise OSError(errno.ENOTSUP, "network confinement is unsupported on this architecture")
+    architecture = platform.machine().lower()
+    instructions = [
+        _SockFilter(_BPF_LD_W_ABS, 0, 0, 4),
+        _SockFilter(_BPF_JMP_JEQ_K, 1, 0, _AUDIT_ARCH[architecture]),
+        _SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_KILL_PROCESS),
+        _SockFilter(_BPF_LD_W_ABS, 0, 0, 0),
+    ]
+    if architecture == "x86_64":
+        # x32 shares AUDIT_ARCH_X86_64 but sets this syscall-number bit.
+        # Reject the compat ABI rather than leaving its socket syscall numbers open.
+        instructions.extend([
+            _SockFilter(_BPF_JMP_JSET_K, 0, 1, 0x40000000),
+            _SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_KILL_PROCESS),
+        ])
+    for number in numbers:
+        instructions.append(_SockFilter(_BPF_JMP_JEQ_K, 0, 1, number))
+        instructions.append(_SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_ERRNO | errno.EPERM))
+    instructions.append(_SockFilter(_BPF_RET_K, 0, 0, _SECCOMP_RET_ALLOW))
+    array_type = _SockFilter * len(instructions)
+    array = array_type(*instructions)
+    program = _SockFprog(len(instructions), array)
+    _check(libc.prctl(_PR_SET_SECCOMP, _SECCOMP_MODE_FILTER, ctypes.byref(program)),
+           "prctl(SECCOMP_MODE_FILTER)")
+
+
+def apply(root: Path, *, strict: bool = False) -> None:
+    """Apply filesystem confinement, with optional read/network isolation."""
     abi = abi_version()
-    if abi <= 0:
-        raise OSError(errno.ENOTSUP, "Landlock is not available on this system")
+    if not available(strict=strict, root=root):
+        raise OSError(errno.ENOTSUP, "required command confinement is not available")
     libc = _libc()
-    rights = _rights(abi)
+    rights = _rights(abi, strict=strict)
     ruleset = _RulesetAttr(rights)
     descriptor = _check(libc.syscall(_SYS_CREATE_RULESET, ctypes.byref(ruleset),
                                      ctypes.sizeof(ruleset), 0),
@@ -150,19 +250,28 @@ def apply(root: Path) -> None:
     try:
         for directory in writable_roots(root):
             _allow(libc, descriptor, directory, rights)
-        _allow(libc, descriptor, Path("/dev/null"), _DEVICE_RIGHTS & rights)
+        if strict:
+            for path in readable_roots(root):
+                _allow(libc, descriptor, path, _READ_RIGHTS if path.is_dir() else _READ_FILE)
+        device_rights = _DEVICE_READ_WRITE_RIGHTS if strict else _DEVICE_WRITE_RIGHTS
+        _allow(libc, descriptor, Path("/dev/null"), device_rights & rights)
         _check(libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "prctl(NO_NEW_PRIVS)")
         _check(libc.syscall(_SYS_RESTRICT_SELF, descriptor, 0), "landlock_restrict_self")
+        if strict:
+            _deny_network(libc)
     finally:
         os.close(descriptor)
 
 
-def wrap(argv: list[str], root: Path, status_fd: int | None = None) -> list[str] | None:
-    """The argv that applies the sandbox and then runs ``argv``, or None."""
-    if not available():
+def wrap(argv: list[str], root: Path, status_fd: int | None = None, *,
+         strict: bool = False) -> list[str] | None:
+    """Build the wrapper command for the requested sandbox policy."""
+    if not available(strict=strict, root=root):
         return None
     status = ["--status-fd", str(status_fd)] if status_fd is not None else []
-    return [sys.executable, "-m", "kova.sandbox", *status, str(Path(root).resolve()), "--", *argv]
+    mode = ["--strict"] if strict else []
+    return [sys.executable, "-m", "kova.sandbox", *status, *mode,
+            str(Path(root).resolve()), "--", *argv]
 
 
 def main(args: list[str] | None = None) -> int:
@@ -172,12 +281,16 @@ def main(args: list[str] | None = None) -> int:
     if arguments[:1] == ["--status-fd"]:
         status_fd = int(arguments[1])
         arguments = arguments[2:]
+    strict = False
+    if arguments[:1] == ["--strict"]:
+        strict = True
+        arguments = arguments[1:]
     if len(arguments) < 3 or arguments[1] != "--":
-        sys.stderr.write("usage: python -m kova.sandbox ROOT -- COMMAND [ARG...]\n")
+        sys.stderr.write("usage: python -m kova.sandbox [--strict] ROOT -- COMMAND [ARG...]\n")
         return 2
     root, command = Path(arguments[0]), arguments[2:]
     try:
-        apply(root)
+        apply(root, strict=strict)
     except OSError as exc:
         # Never fall through to an unconfined exec: a broken sandbox is an error.
         sys.stderr.write(f"kova: could not establish the command sandbox: {exc}\n")

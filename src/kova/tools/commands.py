@@ -48,23 +48,23 @@ async def _kill_tree(process: asyncio.subprocess.Process) -> None:
 
 
 async def run_command(command: str, cwd: Path, timeout: float = 60,
-                      sandboxed: bool = False) -> dict:
+                      sandboxed: bool = False, strict_sandbox: bool = False) -> dict:
     from kova.egress import check_external_process
     check_external_process()
     if sandboxed:
         with tempfile.TemporaryFile() as status:
-            return await _run_command(command, cwd, timeout, sandboxed, status)
-    return await _run_command(command, cwd, timeout, sandboxed)
+            return await _run_command(command, cwd, timeout, sandboxed, status, strict_sandbox)
+    return await _run_command(command, cwd, timeout, sandboxed, strict_sandbox=strict_sandbox)
 
 
-async def _run_command(command, cwd, timeout, sandboxed, status=None):
+async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_sandbox=False):
     if not command.strip() or "\0" in command:
         raise ValueError("Enter a non-empty command without NUL characters")
     if isinstance(timeout, bool) or not 0 < timeout <= 300:
         raise ValueError("timeout must be greater than 0 and at most 300 seconds")
     argv = shell_command(command)
     if sandboxed:
-        wrapped = sandbox.wrap(argv, cwd, status_fd=status.fileno())
+        wrapped = sandbox.wrap(argv, cwd, status_fd=status.fileno(), strict=strict_sandbox)
         if wrapped is None:
             # Fail closed: an unavailable sandbox is a refusal, never an
             # unconfined run of a command the user was not asked about.

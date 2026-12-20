@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shlex
+import sys
 import uuid
 from pathlib import Path
 
@@ -10,11 +12,24 @@ import pytest
 
 from kova import sandbox
 from kova.permissions import needs_approval
+from kova.tools import core
 from kova.tools.commands import run_command
 
 
 def test_abi_and_availability_agree():
-    assert sandbox.available() is (sandbox.abi_version() > 0)
+    abi_available = sandbox.abi_version() > 0
+    strict_available = abi_available and sandbox.platform.machine().lower() in sandbox._NETWORK_SYSCALLS
+    assert sandbox.available() is abi_available
+    assert sandbox.available(strict=True) is strict_available
+
+
+def test_strict_sandbox_rejects_home_and_ancestor_roots(monkeypatch):
+    monkeypatch.setattr(sandbox, "abi_version", lambda: 3)
+    monkeypatch.setattr(sandbox.platform, "machine", lambda: "x86_64")
+    home = Path.home().resolve()
+    assert not sandbox.available(strict=True, root=home)
+    assert not sandbox.available(strict=True, root=home.parent)
+    assert sandbox.available(strict=True, root=home / "projects" / "demo")
 
 
 def test_env_can_disable_the_sandbox(monkeypatch):
@@ -29,10 +44,12 @@ def test_env_can_disable_the_sandbox(monkeypatch):
 
 
 def test_wrap_points_at_this_interpreter(monkeypatch):
-    monkeypatch.setattr(sandbox, "available", lambda: True)
+    monkeypatch.setattr(sandbox, "available", lambda **kwargs: True)
     wrapped = sandbox.wrap(["bash", "-c", "true"], Path("/tmp"))
     assert wrapped[:2] == [sandbox.sys.executable, "-m"]
     assert wrapped[-3:] == ["bash", "-c", "true"]
+    strict = sandbox.wrap(["bash", "-c", "true"], Path("/tmp"), strict=True)
+    assert "--strict" in strict
 
 
 def test_writable_roots_include_the_working_folder(tmp_path):
@@ -61,9 +78,50 @@ async def test_sandbox_confines_writes_to_the_working_folder(tmp_path):
         private.unlink(missing_ok=True)
 
 
+async def test_sandbox_cannot_read_outside_the_working_folder(tmp_path):
+    if not sandbox.available(strict=True):
+        pytest.skip("Required strict Linux confinement is not available")
+    work = tmp_path / "work"
+    work.mkdir()
+    private = Path.home() / f".kova-sandbox-read-{uuid.uuid4().hex}"
+    private.write_text("private-kova-secret")
+    try:
+        result = await run_command(f"cat {private}", work, sandboxed=True, strict_sandbox=True)
+        assert not result["ok"]
+        assert "private-kova-secret" not in result["output"]
+    finally:
+        private.unlink(missing_ok=True)
+
+
+async def test_sandbox_blocks_tcp_and_udp_sockets(tmp_path):
+    if not sandbox.available(strict=True):
+        pytest.skip("Required strict Linux confinement is not available")
+    import socket
+
+    work = tmp_path / "work"
+    work.mkdir()
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    try:
+        tcp = await run_command(
+            f"{shlex.quote(sys.executable)} -c \"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=1)\"",
+            work, sandboxed=True, strict_sandbox=True,
+        )
+        udp = await run_command(
+            f"{shlex.quote(sys.executable)} -c \"import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', 9))\"",
+            work, sandboxed=True, strict_sandbox=True,
+        )
+        assert not tcp["ok"]
+        assert not udp["ok"]
+    finally:
+        listener.close()
+
+
 async def test_unavailable_sandbox_refuses_to_run(tmp_path, monkeypatch):
     marker = tmp_path / "should-not-exist"
-    monkeypatch.setattr(sandbox, "available", lambda: False)
+    monkeypatch.setattr(sandbox, "available", lambda **kwargs: False)
     result = await run_command(f"touch {marker}", tmp_path, sandboxed=True)
     assert result["ok"] is False and result["sandboxed"] is False
     assert "sandbox" in result["error"].lower()
@@ -122,10 +180,25 @@ async def test_real_exit_125_is_not_setup_failure(tmp_path):
 @pytest.mark.skipif(os.name == "nt", reason="Landlock launcher is Linux-only; Windows never reports the sandbox available")
 async def test_launcher_setup_failure_does_not_run_command(tmp_path, monkeypatch):
     # Parent sees availability, but the launcher genuinely cannot apply Landlock.
-    monkeypatch.setattr(sandbox, "available", lambda: True)
+    monkeypatch.setattr(sandbox, "available", lambda *, strict=False, root=None: True)
     monkeypatch.setenv("KOVA_SANDBOX", "off")
     marker = tmp_path / "must-not-exist"
     result = await run_command(f"touch {marker}", tmp_path, sandboxed=True)
     assert result["exit_code"] == 125
     assert "could not be established" in result["error"]
     assert not marker.exists()
+
+
+async def test_explicit_approval_keeps_the_legacy_sandbox(monkeypatch, tmp_path):
+    calls = []
+
+    async def fake_run_command(command, cwd, timeout=60, sandboxed=False, strict_sandbox=False):
+        calls.append((sandboxed, strict_sandbox))
+        return {"ok": True}
+
+    monkeypatch.setattr(core, "run_command", fake_run_command)
+    tool = next(item for item in core.tools(tmp_path, sandboxed=True, strict_sandbox=True)
+                if item.name == "run_command")
+    await tool.run({"command": "echo automatic"})
+    await tool.run({"command": "echo approved", "_approved": True})
+    assert calls == [(True, True), (True, False)]

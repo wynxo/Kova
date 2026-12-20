@@ -295,7 +295,7 @@ async def test_scheduled_script_asks_even_with_chat_sandbox(setup, monkeypatch, 
     from kova import sandbox
 
     cfg, store, memory, tools, chat_id = setup
-    monkeypatch.setattr(sandbox, 'available', lambda: True)
+    monkeypatch.setattr(sandbox, 'available', lambda **kwargs: True)
     store.update_chat(chat_id, permission=permission)
     fake = FakeModel([tool('job_add', {'text': 'Repeat', 'schedule': 'every 1h',
                                       'command': 'echo hi'}), text('Denied')])

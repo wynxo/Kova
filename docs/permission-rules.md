@@ -4,12 +4,14 @@ Rules are checked before manual/auto/full mode: **deny > ask > allow**.
 Without a matching rule, the existing mode and destructive classifier apply.
 A denial's optional `message` goes back to the model.
 
-On Linux with Landlock, normal commands run inside a kernel sandbox that can
-only write to the working folder and temporary space, so Manual and Auto do not
-prompt for them. The destructive classifier still prompts (deleting the working
-folder is data loss even when it is contained), and Full access runs without the
-sandbox. When the sandbox is unavailable, every command asks instead of running
-unconfined. Rules are checked first either way.
+On supported Linux architectures, unapproved ordinary commands in Auto mode
+use a strict kernel sandbox: they can read/write the working folder and temporary
+space, read a small set of system runtime paths, and cannot create or use sockets.
+If strict confinement is unavailable, Auto asks before running the command.
+Manual mode and commands explicitly approved by the user or an allow rule retain
+the existing write-only sandbox behavior. Destructive commands still prompt
+(deleting the working folder is data loss even when it is contained), and Full
+access remains unconfined. Rules are checked first either way.
 
 Open the permission menu in the web composer and choose **Edit permission
 rules…**, or `/permissions rules` in the
