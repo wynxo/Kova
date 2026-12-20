@@ -171,6 +171,48 @@ def test_disabled_tools_and_servers_offer_nothing(manager):
     assert {t["name"]: t["enabled"] for t in rows["fake"]["tools"]}["crash"] is False
 
 
+def test_reload_discards_connection_completed_after_server_was_removed(tmp_path, monkeypatch):
+    entered = threading.Event()
+    release = threading.Event()
+    made_clients = []
+
+    class BlockingClient:
+        def __init__(self, server, workdir, **kwargs):
+            self.server = server
+            self.info = {}
+            self.closed = False
+            made_clients.append(self)
+
+        def start(self, timeout):
+            entered.set()
+            assert release.wait(5)
+
+        def list_tools(self, timeout):
+            return []
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(mcp, "McpClient", BlockingClient)
+    manager = mcp.McpManager(tmp_path / "home")
+    server = stdio("slow")
+    worker = threading.Thread(target=manager.reload, args=([server],), kwargs={"timeout": 5})
+    try:
+        worker.start()
+        assert entered.wait(5)
+        manager.reload([])
+        release.set()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert made_clients and made_clients[0].closed
+        assert "slow" not in manager._clients
+        assert manager.tools() == []
+    finally:
+        release.set()
+        worker.join(5)
+        manager.close()
+
+
 def test_reload_keeps_unchanged_servers_and_restarts_changed_ones(manager):
     made = manager(stdio())
     pid = run(made.tools(), "fake__pid")
