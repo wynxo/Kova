@@ -386,7 +386,11 @@ fn request_full_image(s: &mut State, name: String) {
             }
         }
         if let Some(next) = s.images.open.clone() {
-            if s.images.full_image.as_ref().map(|(loaded, _)| loaded.as_str()) != Some(next.as_str()) {
+            // The same failed selection must stay on its preview; only a newer
+            // selection is queued after the current in-flight request completes.
+            if next != name
+                && s.images.full_image.as_ref().map(|(loaded, _)| loaded.as_str()) != Some(next.as_str())
+            {
                 request_full_image(s, next);
             }
         }
