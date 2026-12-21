@@ -14,8 +14,8 @@ use crate::State;
 /// Keep native decoding consistent with the server's accepted PNG dimensions.
 const MAX_IMAGE_DIMENSION: u32 = 8_192;
 const MAX_IMAGE_PIXELS: u64 = 40_000_000;
-/// Hard ceiling for the one interlaced preview frame buffer (160 MB).
-const MAX_DECODE_BYTES: usize = (MAX_IMAGE_PIXELS as usize) * 4;
+/// Interlaced previews are rejected before allocating a frame larger than 8 MiB.
+const MAX_DECODE_BYTES: usize = 8 * 1024 * 1024;
 
 /// The gallery retains small RGBA previews, never original-resolution pixel buffers.
 const MAX_THUMBNAIL_DIMENSION: u32 = 256;
@@ -1009,6 +1009,7 @@ mod thumbnail_batch_tests {
     #[test]
     fn full_size_viewer_has_an_explicit_pixel_budget() {
         assert_eq!(super::MAX_THUMBNAIL_BYTES, 256 * 256 * 4);
+        assert_eq!(super::MAX_DECODE_BYTES, 8 * 1024 * 1024);
         assert_eq!(super::MAX_FULL_IMAGE_BYTES, 80 * 1024 * 1024);
         assert!(super::full_image_dimensions_supported(4096, 4096));
         assert!(!super::full_image_dimensions_supported(8192, 8192));
