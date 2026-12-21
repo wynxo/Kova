@@ -33,6 +33,7 @@ import shutil
 import socket
 import subprocess
 import time
+import zlib
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -60,6 +61,9 @@ MAX_PROMPT = 2_000
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #: The largest image Kova accepts back from a server.
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
+#: Decoded images are shown in browser and native clients; keep decode allocation bounded.
+MAX_IMAGE_DIMENSION = 8192
+MAX_IMAGE_PIXELS = 40_000_000
 #: The folder inside Kova Files where pictures are saved.
 IMAGES_FOLDER = "Images"
 _NAME = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[a-z0-9-]{1,40}(-[0-9]+)?\.png\Z")
@@ -583,9 +587,30 @@ def _slug(text: str) -> str:
     return slug or "image"
 
 
+def _png_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Read and validate the PNG IHDR without decompressing image pixels."""
+    if len(data) < 33 or not data.startswith(PNG_MAGIC):
+        return None
+    if int.from_bytes(data[8:12], "big") != 13 or data[12:16] != b"IHDR":
+        return None
+    ihdr = data[16:29]
+    expected_crc = int.from_bytes(data[29:33], "big")
+    if (zlib.crc32(data[12:29]) & 0xFFFFFFFF) != expected_crc:
+        return None
+    width = int.from_bytes(ihdr[0:4], "big")
+    height = int.from_bytes(ihdr[4:8], "big")
+    if width <= 0 or height <= 0:
+        return None
+    if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION:
+        return None
+    if width * height > MAX_IMAGE_PIXELS:
+        return None
+    return width, height
+
+
 def _save(cfg: Config, data: bytes, meta: dict) -> dict:
-    if not data.startswith(PNG_MAGIC) or len(data) > MAX_IMAGE_BYTES:
-        raise ImageGenError("The image server did not send back a PNG picture.")
+    if len(data) > MAX_IMAGE_BYTES or _png_dimensions(data) is None:
+        raise ImageGenError("The image server did not send back a valid PNG within the supported dimensions.")
     folder = output_dir(cfg)
     folder.mkdir(parents=True, exist_ok=True)
     stem = datetime.now().strftime("%Y-%m-%d-%H%M%S") + "-" + _slug(meta["prompt"])
