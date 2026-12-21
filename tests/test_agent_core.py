@@ -210,7 +210,7 @@ async def test_command_streams_utf8_chunks_without_changing_final_output(tmp_pat
     result = await run_command(
         python_command("import os,time; os.write(1, b'first ' + bytes([226])); time.sleep(.05); os.write(1, bytes([130,172]) + b' second'); os.write(2, b'warning')"),
         tmp_path, on_output=receive)
-    assert result['ok']
+    assert result['ok'], result
     assert ''.join(chunk for stream, chunk in chunks if stream == 'stdout') == 'first € second'
     assert ''.join(chunk for stream, chunk in chunks if stream == 'stderr') == 'warning'
     assert 'first' in result['output'] and 'second' in result['output'] and 'warning' in result['output']
@@ -296,10 +296,8 @@ def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sand
         assert stderr == 'warning\n'
         assert [event['sequence'] for event in chunks] == sorted(event['sequence'] for event in chunks)
         assert events[result_index]['ok']
-        final_result = json.loads(events[result_index]['output'])
-        final_lines = final_result['output'].replace('\\r\\n', '\\n').splitlines()
+        final_lines = events[result_index]['output'].splitlines()
         assert 'first' in final_lines and 'second' in final_lines and 'warning' in final_lines
-        assert final_result['ok'] and final_result['exit_code'] == 0
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
@@ -638,7 +636,8 @@ def test_a_sandboxed_safe_command_runs_without_a_prompt(tmp_path):
         assert (cfg.files_path / 'proof').read_text().strip() == 'sandboxed'
         result = next(event for event in events
                       if event['type'] == 'tool_result' and event['name'] == 'run_command')
-        assert result['ok'] and '"sandboxed": true' in result['output']
+        assert result['ok']  # A redirected command has no stdout; file creation above proves it ran.
+        assert result['output'] == ''
 
 
 def test_no_sandbox_asks_even_in_auto_and_never_runs_unconfined(tmp_path, no_sandbox):

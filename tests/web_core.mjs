@@ -54,6 +54,7 @@ for (const id of ['theme', 'web']) $(id).append(new Element('span'));
 $('mode').value = 'work';
 const footer = new Element(), actions = new Element(); footer.append(actions); actions.append($('disconnect'));
 const requests = [], prefs = new Map();
+let restoreResponse = null;
 let defaultModel = '';
 let sidebarProjects = [];
 let sidebarChats = [];
@@ -141,6 +142,9 @@ const sandbox = {
     if (path === '/chats/send-chat') return {ok: true, json: async () => ({id: 'send-chat', cwd: '/project', messages: []})};
     if (path.endsWith('/compact')) return {ok: true, json: async () => ({type: 'compact_skipped', message: 'Nothing to compact'})};
     if (path.endsWith('/fork')) return {ok: true, json: async () => ({id: 'blocked'})};
+    if (path.endsWith('/restore') && options.method === 'POST') {
+      return {ok: true, json: async () => restoreResponse || {ok: true, restored: ['notes.txt'], deleted: [], failed: []}};
+    }
     if (path.endsWith('/checkpoints')) return {ok: true, json: async () => [{id: 7, files: {'notes.txt': {status: 'modified', before: 'a', after: 'b'}}}]};
     // A chat whose turn is blocked on an approval that was asked before a reload.
     if (path === '/chats/blocked') return {ok: true, json: async () => ({id: 'blocked', cwd: '/project', state: 'blocked-on-approval', messages: [{role: 'user', content: 'clean up'}]})};
@@ -458,8 +462,12 @@ buttons(changes)[0].onclick(); await tick(); await tick();
 const restore = byClass(sandbox.document.body, 'restore-dialog').at(-1);
 assert.ok(restore.textContent.includes('Restore to change set 7?'));
 assert.ok(restore.textContent.includes('notes.txt'));
+restoreResponse = {ok: false, restored: [], deleted: [], failed: [{path: 'notes.txt', error: 'restore refused'}]};
 buttons(restore)[1].onclick(); await tick(); await tick();
 assert.ok(requests.some(r => r.path === '/chats/chat-1/checkpoints/7/restore' && r.body === null));
+assert.ok($('toasts').textContent.includes('Restore incomplete'), 'a partial restore is never reported as a success');
+assert.ok($('toasts').textContent.includes('notes.txt: restore refused'), 'the failure identifies the path and reason');
+restoreResponse = null;
 reviewView.finish();
 // With the side panel loaded, the summary offers Review changes: every file
 // opens as a panel tab, the first one in front (#190).

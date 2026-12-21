@@ -1536,7 +1536,14 @@
           const result = await json(`/chats/${chatId}/checkpoints/${checkpoint.id}/restore`, {method: 'POST'});
           dialog.close();
           const count = result.restored.length;
-          toastSuccess(`Restored ${count} file${count === 1 ? '' : 's'}${result.deleted.length ? `, removed ${result.deleted.length}` : ''}.`);
+          const removed = result.deleted.length;
+          const failed = Array.isArray(result.failed) ? result.failed : [];
+          const summary = `Restored ${count} file${count === 1 ? '' : 's'}${removed ? `, removed ${removed}` : ''}.`;
+          if (failed.length || result.ok === false) {
+            const detail = failed.slice(0, 3).map(item => `${item.path}: ${item.error || 'restore failed'}`).join('; ');
+            const remaining = failed.length > 3 ? `; and ${failed.length - 3} more` : '';
+            toastError(`${summary} ${detail || 'Some files could not be restored.'}${remaining}`, 'Restore incomplete');
+          } else toastSuccess(summary);
         } catch (error) { confirm.disabled = false; throw error; }
       });
       actions.append(cancel, confirm); dialog.append(actions);
@@ -1853,6 +1860,8 @@
             body.insertBefore(reviewCard({id: event.checkpoint_id, label: event.label, live: true,
                                           files: event.files || [], skipped: event.skipped || []}), activity);
           }
+        } else if (kind === 'file_edit_staged' || kind === 'file_edit_started' || kind === 'file_edit_completed' || kind === 'file_edit_failed') {
+          toolGroup?.fileEvent(event);
         } else if (kind === 'tool_output') {
           toolGroup?.output(event);
         } else if (kind === 'tool_result') {

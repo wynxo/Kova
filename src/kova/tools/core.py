@@ -5,6 +5,7 @@ is ordinary dependency injection: no global registry or GUI dependencies.
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 from pathlib import Path
@@ -93,6 +94,39 @@ class FileSession:
         target, expected = prepared
         if code_files.resolve_path(args["path"], str(self.root)) != target or fingerprint(target) != expected:
             raise ToolError("File changed while waiting for approval. Read it again before writing.")
+
+    def preview(self, name: str, args: dict, prepared: tuple[Path, str | None]) -> str | None:
+        """Return a bounded unified diff without writing the proposed contents."""
+        target, _ = prepared
+        try:
+            data = target.read_bytes() if target.is_file() else b""
+            if len(data) > 200_000 or b"\0" in data[:8192]:
+                return None
+            before = data.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        if name == "write_file":
+            after = str(args.get("content", ""))
+        elif name == "edit_file":
+            old, new = str(args.get("old_text", "")), str(args.get("new_text", ""))
+            if not old:
+                return None
+            count = before.count(old)
+            if count == 0 and "\r\n" in before and "\n" in old and "\r\n" not in old:
+                old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+                count = before.count(old)
+            if count == 0 or (count > 1 and not args.get("replace_all", False)):
+                return None
+            after = before.replace(old, new) if args.get("replace_all", False) else before.replace(old, new, 1)
+        else:
+            return None
+        relative = target.relative_to(self.root).as_posix()
+        diff = "".join(difflib.unified_diff(
+            before.splitlines(keepends=True), after.splitlines(keepends=True),
+            fromfile=f"a/{relative}", tofile=f"b/{relative}"))
+        if len(diff) > 20_000:
+            return diff[:20_000] + "\n[preview truncated]"
+        return diff
 
     def execute(self, name: str, args: dict) -> str:
         self.root.mkdir(parents=True, exist_ok=True)
