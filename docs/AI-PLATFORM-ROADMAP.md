@@ -54,6 +54,13 @@ Suggested backends:
 
 Keep the backend contract small: capability description, generation/edit request, progress, cancellation, and a normalized asset result. Do not pretend every backend supports seeds, negative prompts, masks, multi-image output, or editing.
 
+Separate two hosted integration shapes rather than flattening them into one generic HTTP call:
+
+- **Image API adapter:** direct generation and edit requests. The current API documents generation and editing endpoints, reference images, mask-based edits, markup-guided edits, quality/size/format/compression controls, and multi-turn edit continuation where available. Newer GPT Image API variants also document SVG and animated GIF output; Kova's asset model must therefore preserve the actual media type rather than assume every output is PNG.
+- **Responses API image tool:** conversational/model-directed generation and editing using `action: "auto" | "generate" | "edit"`. The stream can include intermediate image previews and a final image-generation call, and the result can include a revised prompt. This is a different interaction model from calling an image endpoint directly and belongs in the conversation event protocol.
+
+For multi-turn edits, make retention explicit. The upstream API documents continuing edits by request ID in supported configurations and an encrypted edit-state path for Zero Data Retention projects. Kova should not silently persist hosted image state; expose the data-retention choice, honor provider/project policy, and let users clear retained state.
+
 ### 3. Evolve the plugin system without weakening its trust model
 
 Today, plugins are data-first bundles of skills, commands, MCP servers, and permission rules. This is safer than importing arbitrary Python modules from a plugin directory.
@@ -90,6 +97,8 @@ Use the existing design tokens and component gallery. Prioritize:
 - Add an optional hosted image API adapter using configured credentials and explicit remote consent.
 - Add ComfyUI through a configured endpoint and workflow, with progress and cancellation.
 - Add image edits and reference inputs only where the backend declares support.
+- Integrate the Responses API image-generation tool separately from direct Image API calls, including partial previews and multi-turn edit state.
+- Preserve SVG/GIF and other supported media types in the asset model rather than coercing everything to PNG.
 - Bring the Images workspace to browser/native parity.
 
 ### Stage C — local inference breadth
@@ -107,8 +116,8 @@ Use the existing design tokens and component gallery. Prioritize:
 
 ## External references
 
-- [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation): Image API generation/edit endpoints and multi-turn image workflows through Responses.
-- [OpenAI image generation tool guide](https://developers.openai.com/api/docs/guides/tools-image-generation): model-directed image generation/editing as a tool in a conversation.
+- [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation): Image API generation/edit endpoints, reference and mask inputs, markup-guided edits, current GPT Image model families, output formats, and multi-turn edit continuation.
+- [OpenAI image generation tool guide](https://developers.openai.com/api/docs/guides/tools-image-generation): model-directed Responses API image generation/editing, action selection, and image-generation call results.
 - [OpenAI plugin architecture](https://developers.openai.com/plugins/concepts/plugins): plugins combine skills, MCP servers, and optional UI resources.
 - [MCP server guide](https://developers.openai.com/plugins/build/mcp-server): build controlled server-backed tools before adding UI.
 - [MCP Apps UI guide](https://developers.openai.com/plugins/build/chatgpt-ui): optional UI resources over the MCP Apps bridge.
@@ -120,6 +129,7 @@ Use the existing design tokens and component gallery. Prioritize:
 
 - [#514 — Image backend contract](https://github.com/wynxo/Kova/issues/514)
 - [#515 — Hosted image API adapter](https://github.com/wynxo/Kova/issues/515)
+- [#576 — Conversational Responses API image generation](https://github.com/wynxo/Kova/issues/576)
 - [#516 — ComfyUI backend](https://github.com/wynxo/Kova/issues/516)
 - [#517 — Browser Images workspace](https://github.com/wynxo/Kova/issues/517)
 - [#518 — Image editing/reference workflows](https://github.com/wynxo/Kova/issues/518)
