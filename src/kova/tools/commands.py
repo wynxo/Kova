@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import os
 from pathlib import Path
 import shutil
 import signal
 import subprocess
 import tempfile
+from collections.abc import Awaitable, Callable
 
 from kova import sandbox
 
 OUTPUT_LIMIT = 32 * 1024
+STREAM_OUTPUT_LIMIT = 256 * 1024
 
 
 # PowerShell -Command reports only 0/1. Keep a native program's real exit code,
@@ -48,16 +51,19 @@ async def _kill_tree(process: asyncio.subprocess.Process) -> None:
 
 
 async def run_command(command: str, cwd: Path, timeout: float = 60,
-                      sandboxed: bool = False, strict_sandbox: bool = False) -> dict:
+                      sandboxed: bool = False, strict_sandbox: bool = False,
+                      on_output: Callable[[str, str], Awaitable[None]] | None = None) -> dict:
     from kova.egress import check_external_process
     check_external_process()
     if sandboxed:
         with tempfile.TemporaryFile() as status:
-            return await _run_command(command, cwd, timeout, sandboxed, status, strict_sandbox)
-    return await _run_command(command, cwd, timeout, sandboxed, strict_sandbox=strict_sandbox)
+            return await _run_command(command, cwd, timeout, sandboxed, status, strict_sandbox, on_output)
+    return await _run_command(command, cwd, timeout, sandboxed,
+                              strict_sandbox=strict_sandbox, on_output=on_output)
 
 
-async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_sandbox=False):
+async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_sandbox=False,
+                       on_output=None):
     if not command.strip() or "\0" in command:
         raise ValueError("Enter a non-empty command without NUL characters")
     if isinstance(timeout, bool) or not 0 < timeout <= 300:
@@ -78,7 +84,7 @@ async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_san
         options["pass_fds"] = (status.fileno(),)
     spawn = asyncio.create_task(asyncio.create_subprocess_exec(
         *argv, cwd=cwd, stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options,
     ))
     # Shield startup so cancellation cannot orphan a process created concurrently.
     try:
@@ -90,14 +96,33 @@ async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_san
     output = bytearray()
     truncated = False
     timed_out = False
+    streamed = 0
+
+    async def read_pipe(pipe, stream):
+        nonlocal truncated, streamed
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        while chunk := await pipe.read(8192):
+            room = max(0, OUTPUT_LIMIT - len(output))
+            if room:
+                output.extend(chunk[:room])
+            truncated |= len(chunk) > room
+            if on_output is not None and streamed < STREAM_OUTPUT_LIMIT:
+                visible = chunk[:STREAM_OUTPUT_LIMIT - streamed]
+                streamed += len(visible)
+                text = decoder.decode(visible)
+                if text:
+                    await on_output(stream, text)
+        if on_output is not None:
+            tail = decoder.decode(b"", final=True)
+            if tail:
+                await on_output(stream, tail)
 
     async def collect():
-        nonlocal truncated
-        while chunk := await process.stdout.read(8192):
-            room = OUTPUT_LIMIT - len(output)
-            output.extend(chunk[:room])
-            truncated |= len(chunk) > room
-        await process.wait()  # handles commands closing stdout before exiting
+        # Both pipes must be drained concurrently or a full stderr pipe can
+        # block a child that is still writing stdout (and vice versa).
+        await asyncio.gather(read_pipe(process.stdout, "stdout"),
+                             read_pipe(process.stderr, "stderr"))
+        await process.wait()
 
     collector = asyncio.create_task(collect())
     try:

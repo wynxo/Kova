@@ -343,3 +343,14 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     assert "var(--" in css
     assert "--status-error" not in css and "--radius-full" not in css
     assert COLOUR_LITERAL.findall(without_comments(css)) == [], "Images CSS must use design tokens only"
+
+
+def test_app_routes_live_tool_output_to_command_cards() -> None:
+    app = APP_JS.read_text(encoding="utf-8")
+    cards = (ASSETS / "tool-cards.js").read_text(encoding="utf-8")
+    assert "kind === 'tool_output'" in app
+    assert "toolGroup?.output(event)" in app
+    assert "function output(event)" in cards
+    assert "tool.streamNodes" in cards
+    assert "tool.streamText[stream]" in cards
+    assert "tool.streamed" in cards, "the final tool result must reconcile rather than duplicate streamed output"

@@ -1127,7 +1127,41 @@ class Agent:
                                     if tracker is not None:
                                         # Remember the file as it is now, before the write lands.
                                         await asyncio.to_thread(tracker.note, prepared[0])
-                                result = await parallel.call_tool(tools[name], args)
+                                if name == 'run_command' and tools[name].stream is not None:
+                                    output_queue = asyncio.Queue(maxsize=32)
+                                    async def emit_output(stream, chunk):
+                                        await output_queue.put((stream, chunk))
+
+                                    async def execute_streaming_command():
+                                        try:
+                                            return await parallel.call_tool(
+                                                tools[name], args, on_output=emit_output)
+                                        finally:
+                                            task = asyncio.current_task()
+                                            if task is not None and not task.cancelling():
+                                                await output_queue.put(None)
+
+                                    command_task = asyncio.create_task(execute_streaming_command())
+                                    sequence = 0
+                                    try:
+                                        while True:
+                                            item = await output_queue.get()
+                                            if item is None:
+                                                break
+                                            stream, chunk = item
+                                            sequence += 1
+                                            yield {'type': 'tool_output', 'id': call['id'],
+                                                   'stream': stream, 'sequence': sequence,
+                                                   'chunk': chunk}
+                                        result = await command_task
+                                    finally:
+                                        # Also stop the process if the consumer closes the turn
+                                        # generator (for example, an SSE client disconnect).
+                                        if not command_task.done():
+                                            command_task.cancel()
+                                            await asyncio.gather(command_task, return_exceptions=True)
+                                else:
+                                    result = await parallel.call_tool(tools[name], args)
                                 if name == 'update_plan':
                                     items = args['items']
                                     self.store.update_chat(chat_id, plan=items)
@@ -1170,7 +1204,8 @@ class Agent:
                                'summary': warning[:200], 'output': warning}
                     else:
                         stored(chat_id, 'tool', result, tool_call_id=call['id'])
-                        event = {'type': 'tool_result', 'id': call['id'], 'name': name, 'ok': ok, 'summary': result[:200], 'output': full_output}
+                        event = {'type': 'tool_result', 'id': call['id'], 'name': name,
+                                 'ok': ok, 'summary': result[:200], 'output': full_output}
                         if ok and tracker is not None and name in {'write_file', 'edit_file'}:
                             # A presentation failure must never fail a successful write.
                             try:

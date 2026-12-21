@@ -201,6 +201,21 @@ async def test_command_output_exit_timeout_and_stdin(tmp_path):
     assert not result['ok'] and 'timed out' in result['error']
 
 
+async def test_command_streams_utf8_chunks_without_changing_final_output(tmp_path):
+    chunks = []
+
+    async def receive(stream, chunk):
+        chunks.append((stream, chunk))
+
+    result = await run_command(
+        python_command("import os,time; os.write(1, b'first ' + bytes([226])); time.sleep(.05); os.write(1, bytes([130,172]) + b' second'); os.write(2, b'warning')"),
+        tmp_path, on_output=receive)
+    assert result['ok']
+    assert ''.join(chunk for stream, chunk in chunks if stream == 'stdout') == 'first € second'
+    assert ''.join(chunk for stream, chunk in chunks if stream == 'stderr') == 'warning'
+    assert 'first' in result['output'] and 'second' in result['output'] and 'warning' in result['output']
+
+
 @pytest.mark.parametrize('timeout', [0, -1, 301, True, float('nan')])
 async def test_command_invalid_timeout(tmp_path, timeout):
     with pytest.raises(ValueError):
@@ -255,6 +270,36 @@ def real_server(tmp_path, scripts):
     finally:
         client.http.close(); server.should_exit = True; thread.join(5); listener.close()
         assert not thread.is_alive(), 'real server failed to shut down'
+
+
+def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sandbox):
+    command = python_command(
+        "import time,sys; from pathlib import Path; print('first', flush=True); "
+        "print('warning', file=sys.stderr, flush=True); time.sleep(.4); "
+        "Path('finished').write_text('yes'); print('second', flush=True)")
+    with real_server(tmp_path, [tool('run_command', {'command': command}), text('Finished')]) as (client, cfg, fake, app):
+        chat = client.create_chat(permission='full')
+        events = []
+        saw_live_output = False
+        for event in client.stream_message(chat['id'], 'run it'):
+            events.append(event)
+            if event['type'] == 'tool_output' and not saw_live_output:
+                assert not (cfg.files_path / 'finished').exists(), 'output must arrive before process exit'
+                saw_live_output = True
+        chunks = [event for event in events if event['type'] == 'tool_output']
+        result_index = next(i for i, event in enumerate(events) if event['type'] == 'tool_result')
+        assert saw_live_output and chunks
+        assert all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
+        stdout = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stdout').replace('\r\n', '\n')
+        stderr = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stderr').replace('\r\n', '\n')
+        assert stdout == 'first\nsecond\n'
+        assert stderr == 'warning\n'
+        assert [event['sequence'] for event in chunks] == sorted(event['sequence'] for event in chunks)
+        assert events[result_index]['ok']
+        final_result = json.loads(events[result_index]['output'])
+        final_lines = final_result['output'].replace('\\r\\n', '\\n').splitlines()
+        assert 'first' in final_lines and 'second' in final_lines and 'warning' in final_lines
+        assert final_result['ok'] and final_result['exit_code'] == 0
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
