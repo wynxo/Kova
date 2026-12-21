@@ -25,7 +25,13 @@ kova skills show "Explain an error"
 kova skills rm explain-error
 ```
 
-In the desktop and web app, **Settings → Extensions and MCP → Extensions and skills** has these tabs:
+In the desktop and web app, the **Plugin marketplace** separates discovery from management:
+
+- **Marketplace**: browse all catalog plugins, skills and bots together; search across names, descriptions, authors and tags; filter by extension type; inspect the declared permissions and source; then review a checksum-verified preview before confirming installation or update.
+- **Installed**: manage enabled plugins and every skill with its origin. Disable or remove plugins here; edit or delete skills that are not owned by a plugin.
+- **Themes**: browse and preview visual themes.
+
+The older **Settings → Extensions and MCP → Extensions and skills** entry remains the route into the same extension system. Its existing tabs are now a distinct discovery view and installed manager.
 
 - **Installed**: your plugins (switch on/off, see what each adds, remove) and
   every skill with its origin. Skills Kova learned, catalog skills and skills
