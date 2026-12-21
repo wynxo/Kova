@@ -84,6 +84,36 @@
     prompt.maxLength = 2000;
     prompt.placeholder = 'Describe the picture you want to make…';
     prompt.setAttribute('aria-label', 'Image description');
+    const advanced = node('details', 'images-advanced');
+    const advancedSummary = node('summary', 'images-advanced-summary', 'Advanced settings');
+    const advancedFields = node('div', 'images-advanced-fields');
+    const negative = node('textarea', 'images-advanced-input images-negative');
+    negative.rows = 2;
+    negative.maxLength = 2000;
+    negative.placeholder = 'Things to avoid (optional)';
+    negative.setAttribute('aria-label', 'Negative prompt');
+    const seed = node('input', 'images-advanced-input images-seed');
+    seed.type = 'number';
+    seed.min = '0';
+    seed.max = '2147483647';
+    seed.step = '1';
+    seed.placeholder = 'Random';
+    seed.setAttribute('aria-label', 'Seed');
+    const steps = node('input', 'images-advanced-input images-steps');
+    steps.type = 'number';
+    steps.min = '1';
+    steps.max = '60';
+    steps.step = '1';
+    steps.placeholder = 'Model default';
+    steps.setAttribute('aria-label', 'Steps');
+    const negativeLabel = node('label', 'images-advanced-field');
+    negativeLabel.append(node('span', '', 'Negative prompt'), negative);
+    const seedLabel = node('label', 'images-advanced-field');
+    seedLabel.append(node('span', '', 'Seed'), seed);
+    const stepsLabel = node('label', 'images-advanced-field');
+    stepsLabel.append(node('span', '', 'Steps'), steps);
+    advancedFields.append(negativeLabel, seedLabel, stepsLabel);
+    advanced.append(advancedSummary, advancedFields);
     const controls = node('div', 'images-draw-controls');
     const sizeLabel = node('label', 'images-size-label', 'Size');
     const size = node('select', 'images-size');
@@ -103,7 +133,7 @@
     });
     cancelInstall.hidden = true;
     progress.append(progressText, progressTrack, cancelInstall);
-    draw.append(drawHead, prompt, controls, progress);
+    draw.append(drawHead, prompt, controls, advanced, progress);
 
     const modelsSection = node('section', 'images-models-section');
     const modelsHead = node('div', 'images-section-head');
@@ -147,6 +177,7 @@
       const remote = serverBackend();
       drawHead.querySelector('.images-backend-label').textContent =
         remote ? 'Configured image server' : 'Local generation';
+      advanced.hidden = !status || remote;
       generate.disabled = !drawAllowed() || !prompt.value.trim();
       size.replaceChildren();
       const activeModel = status && status.models && status.models.find(item => item.id === status.active);
@@ -335,21 +366,51 @@
     async function generateImage() {
       const text = prompt.value.trim();
       if (!text || !drawAllowed()) return;
+      if (text.length > 2000) {
+        setNotice('Keep the image description under 2000 characters.', 'error');
+        return;
+      }
+      const payload = {prompt: text};
+      if (size.value) payload.size = size.value;
+      if (!serverBackend()) {
+        const seedText = seed.value.trim();
+        if (seedText) {
+          const value = Number(seedText);
+          if (!Number.isInteger(value) || value < 0 || value > 2147483647) {
+            setNotice('Seed must be a whole number from 0 to 2147483647.', 'error');
+            return;
+          }
+          payload.seed = value;
+        }
+        const stepsText = steps.value.trim();
+        if (stepsText) {
+          const value = Number(stepsText);
+          if (!Number.isInteger(value) || value < 1 || value > 60) {
+            setNotice('Steps must be a whole number from 1 to 60.', 'error');
+            return;
+          }
+          payload.steps = value;
+        }
+        const negativeText = negative.value.trim();
+        if (negativeText.length > 2000) {
+          setNotice('Keep the negative prompt under 2000 characters.', 'error');
+          return;
+        }
+        if (negativeText) payload.negative = negativeText;
+      }
       busy = true;
       syncDraw();
       progress.hidden = false;
-      progress.setAttribute('aria-busy', 'true');
-      progressTrack.hidden = true;
       cancelInstall.hidden = true;
       progressText.textContent = 'Generating image…';
-      progressFill.style.width = '0%';
+      progressFill.style.width = '100%';
       setNotice(serverBackend()
         ? 'Sending this prompt to the configured image server. It may be remote.'
         : 'Generating locally on this computer.');
       try {
         const row = await json(API + '/generate', {
           method: 'POST',
-          body: JSON.stringify({prompt: text, size: size.value || undefined}),
+          body: JSON.stringify(payload),
         });
         if (closed) return;
         gallery = [row, ...gallery.filter(item => item.name !== row.name)];
@@ -359,13 +420,13 @@
         if (!closed) setNotice(error.message, 'error');
       } finally {
         busy = false;
-        progress.setAttribute('aria-busy', 'false');
-        progressTrack.hidden = false;
         progress.hidden = true;
         syncDraw();
         if (!closed) await loadStatus();
       }
     }
+
+
 
     async function loadStatus() {
       const version = ++loadVersion;
