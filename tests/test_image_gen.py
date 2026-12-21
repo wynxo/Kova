@@ -788,5 +788,3 @@ def test_gallery_still_reads_regular_metadata_sidecars(tmp_path):
 
 
 # -- routes and the chat tool -----------------------------------------------------
-
-@pytest.fixture
