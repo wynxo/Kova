@@ -36,6 +36,67 @@ async def test_resume_uses_range_and_verifies_complete_file(tmp_path):
     assert events[-1]['completed'] == events[-1]['total'] == 8
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+async def test_download_refuses_symlinked_partial_before_http(tmp_path):
+    from kova.engine_downloads import download
+    from kova.local_models import LocalModelError
+    target = tmp_path / 'demo.gguf'
+    outside = tmp_path / 'outside.bin'
+    outside.write_bytes(b'GGUF')
+    target.with_suffix('.gguf.part').symlink_to(outside)
+    calls = []
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: calls.append(request) or httpx.Response(200, content=b'demo'))) as client:
+        with pytest.raises(LocalModelError):
+            await collect(download(client, artifact(), target))
+
+    assert calls == []
+    assert outside.read_bytes() == b'GGUF'
+    assert not target.exists()
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+async def test_download_does_not_accept_symlinked_cached_target(tmp_path):
+    from kova.engine_downloads import download, verified
+    from kova.local_models import LocalModelError
+    target = tmp_path / 'demo.gguf'
+    outside = tmp_path / 'outside.bin'
+    outside.write_bytes(b'GGUFdemo')
+    target.symlink_to(outside)
+    calls = []
+
+    assert not verified(target, artifact())
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: calls.append(request) or httpx.Response(200, content=b'GGUFdemo'))) as client:
+        with pytest.raises(LocalModelError):
+            await collect(download(client, artifact(), target))
+
+    assert calls == []
+    assert outside.read_bytes() == b'GGUFdemo'
+    assert target.is_symlink()
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+async def test_download_refuses_symlinked_target_parent(tmp_path):
+    from kova.engine_downloads import download
+    from kova.local_models import LocalModelError
+    outside = tmp_path / 'outside-dir'
+    outside.mkdir()
+    target_parent = tmp_path / 'managed-models'
+    target_parent.symlink_to(outside, target_is_directory=True)
+    target = target_parent / 'demo.gguf'
+    calls = []
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: calls.append(request) or httpx.Response(200, content=b'GGUFdemo'))) as client:
+        with pytest.raises(LocalModelError):
+            await collect(download(client, artifact(), target))
+
+    assert calls == []
+    assert list(outside.iterdir()) == []
+
+
 @pytest.mark.parametrize('mode', ['ignored-range', 'bad-range', 'truncated', 'hash', 'unreachable'])
 async def test_bad_download_never_promotes_partial_or_exposes_upstream(tmp_path, mode):
     from kova.engine_downloads import download
