@@ -25,7 +25,7 @@ class Tool:
     #: every call unless a permission rule allows it or the chat has full access.
     external: bool = False
     #: Optional streaming runner for tools that can safely emit incremental text.
-    stream: Callable[[dict, Callable[[str], Awaitable[None]]], Awaitable[str]] | None = None
+    stream: Callable[[dict, Callable[[str, str], Awaitable[None]]], Awaitable[str]] | None = None
 
 
 @dataclass

@@ -52,7 +52,7 @@ async def _kill_tree(process: asyncio.subprocess.Process) -> None:
 
 async def run_command(command: str, cwd: Path, timeout: float = 60,
                       sandboxed: bool = False, strict_sandbox: bool = False,
-                      on_output: Callable[[str], Awaitable[None]] | None = None) -> dict:
+                      on_output: Callable[[str, str], Awaitable[None]] | None = None) -> dict:
     from kova.egress import check_external_process
     check_external_process()
     if sandboxed:
@@ -84,7 +84,7 @@ async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_san
         options["pass_fds"] = (status.fileno(),)
     spawn = asyncio.create_task(asyncio.create_subprocess_exec(
         *argv, cwd=cwd, stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options,
     ))
     # Shield startup so cancellation cannot orphan a process created concurrently.
     try:
@@ -96,26 +96,33 @@ async def _run_command(command, cwd, timeout, sandboxed, status=None, strict_san
     output = bytearray()
     truncated = False
     timed_out = False
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")
     streamed = 0
 
-    async def collect():
+    async def read_pipe(pipe, stream):
         nonlocal truncated, streamed
-        while chunk := await process.stdout.read(8192):
-            room = OUTPUT_LIMIT - len(output)
-            output.extend(chunk[:room])
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        while chunk := await pipe.read(8192):
+            room = max(0, OUTPUT_LIMIT - len(output))
+            if room:
+                output.extend(chunk[:room])
             truncated |= len(chunk) > room
             if on_output is not None and streamed < STREAM_OUTPUT_LIMIT:
                 visible = chunk[:STREAM_OUTPUT_LIMIT - streamed]
                 streamed += len(visible)
                 text = decoder.decode(visible)
                 if text:
-                    await on_output(text)
+                    await on_output(stream, text)
         if on_output is not None:
             tail = decoder.decode(b"", final=True)
             if tail:
-                await on_output(tail)
-        await process.wait()  # handles commands closing stdout before exiting
+                await on_output(stream, tail)
+
+    async def collect():
+        # Both pipes must be drained concurrently or a full stderr pipe can
+        # block a child that is still writing stdout (and vice versa).
+        await asyncio.gather(read_pipe(process.stdout, "stdout"),
+                             read_pipe(process.stderr, "stderr"))
+        await process.wait()
 
     collector = asyncio.create_task(collect())
     try:

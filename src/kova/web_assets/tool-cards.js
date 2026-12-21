@@ -226,15 +226,28 @@ const KovaToolCards = (() => {
     function output(event) {
       const tool = tools.find(item => item.end === null && event.id && item.id === event.id);
       if (!tool || typeof event.chunk !== 'string') return;
-      if (!tool.streamNode) {
-        tool.streamNode = node('pre', 'tool-card-output');
-        tool.body.append(tool.streamNode);
-        tool.streamText = '';
+      const stream = event.stream === 'stderr' ? 'stderr' : 'stdout';
+      if (!tool.streamNodes) {
+        tool.streamNodes = new Map();
+        tool.streamText = {stdout: '', stderr: ''};
+        tool.streamTotal = 0;
         tool.streamed = true;
       }
-      const room = Math.max(0, LIMIT - tool.streamText.length);
-      tool.streamText += event.chunk.slice(0, room);
-      tool.streamNode.textContent = tool.streamText;
+      let entry = tool.streamNodes.get(stream);
+      if (!entry) {
+        const container = node('div', 'tool-card-stream');
+        const label = node('span', 'tool-card-stream-label', stream);
+        const outputNode = node('pre', 'tool-card-output');
+        container.append(label, outputNode);
+        tool.body.append(container);
+        entry = {container, outputNode};
+        tool.streamNodes.set(stream, entry);
+      }
+      const room = Math.max(0, LIMIT - tool.streamTotal);
+      const visible = event.chunk.slice(0, room);
+      tool.streamText[stream] += visible;
+      tool.streamTotal += visible.length;
+      entry.outputNode.textContent = tool.streamText[stream];
     }
     function result(event) {
       const tool = tools.find(item => item.end === null && (event.id && item.id ? event.id === item.id : (!event.name || item.name === event.name)));
@@ -247,8 +260,8 @@ const KovaToolCards = (() => {
       const output = String(event.output ?? event.summary ?? '');
       if (output && tool.streamed) {
         // Replace the live preview with the normal bounded/revealable final output.
-        tool.streamNode.remove();
-        tool.streamNode = null;
+        for (const entry of tool.streamNodes?.values() || []) entry.container.remove();
+        tool.streamNodes = null;
         addOutput(tool.body, output, tool.name);
       } else if (output) addOutput(tool.body, output, tool.name);
       if (event.file_change) {
