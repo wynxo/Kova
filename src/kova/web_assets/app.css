@@ -997,6 +997,9 @@ dialog.mcp-dialog { width:min(600px, calc(100vw - 24px)); }
 dialog.ext-dialog { width:min(640px, calc(100vw - 24px)); }
 .ext-tabs { align-self:flex-start; max-width:100%; overflow-x:auto; scrollbar-width:none; }
 .ext-tabs button { flex:none; }
+.ext-filters { align-self:flex-start; max-width:100%; flex-wrap:wrap; }
+.ext-filters button { flex:none; }
+.ext-filters button[aria-pressed="true"] { background:var(--bg-raised); color:var(--fg-default); box-shadow:inset 0 0 0 1px var(--border-subtle); }
 .segmented button[aria-selected="true"] { background:var(--bg-raised); color:var(--fg-default); box-shadow:inset 0 0 0 1px var(--border-subtle); }
 .ext-list { max-height:52vh; }
 .ext-source { overflow-wrap:anywhere; }
