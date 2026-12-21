@@ -21,6 +21,17 @@ def test_publish_fans_out_to_every_subscriber():
     assert frame_a.event == event and frame_b.event == event
     assert frame_a.event_id == event_id == frame_b.event_id
 
+def test_subscriptions_and_events_keep_the_legacy_queue_and_dict_interfaces():
+    bus = EventBus()
+    subscription = bus.subscribe()
+    event = {"type": "reminder", "id": 7}
+    bus.publish(event)
+
+    assert subscription.qsize() == 1
+    assert subscription.get_nowait() == event
+    assert subscription.empty()
+
+
 
 def test_replay_resumes_strictly_after_last_delivered_event():
     bus = EventBus()

@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections import deque
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Any, TypedDict
 from uuid import uuid4
 
 
@@ -24,23 +25,48 @@ class ToolCallDelta(TypedDict):
     arguments: str
 
 
-@dataclass(frozen=True)
-class EventEnvelope:
-    """One event and its server-lifetime-unique SSE cursor."""
+@dataclass(frozen=True, eq=False)
+class EventEnvelope(Mapping[str, Any]):
+    """One event and its server-lifetime-unique SSE cursor.
+
+    It also behaves like the original event dictionary for older in-process
+    consumers that still index dequeued events by keys such as type or id.
+    """
 
     event_id: str
     sequence: int
     event: dict
 
+    def __getitem__(self, key: str) -> Any:
+        return self.event[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.event)
+
+    def __len__(self) -> int:
+        return len(self.event)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, EventEnvelope):
+            return (self.event_id, self.sequence, self.event) == (other.event_id, other.sequence, other.event)
+        if isinstance(other, Mapping):
+            return self.event == dict(other)
+        return NotImplemented
+
 
 @dataclass(frozen=True)
 class EventSubscription:
-    """A bounded live queue plus a snapshot of events missed before subscribing."""
+    """Replay metadata plus a queue-compatible handle for existing subscribers."""
 
     queue: asyncio.Queue[EventEnvelope | None]
     initial_event_id: str
     replay: tuple[EventEnvelope, ...] = ()
     replay_gap: str | None = None
+
+    def __getattr__(self, name: str):
+        # Preserve the queue API (get_nowait, qsize, full, etc.) while exposing
+        # replay metadata to the newer SSE endpoint.
+        return getattr(self.queue, name)
 
 
 class EventBus:
@@ -58,7 +84,7 @@ class EventBus:
     def __init__(self, max_queue_size: int = DEFAULT_QUEUE_SIZE,
                  replay_size: int = DEFAULT_REPLAY_SIZE) -> None:
         if max_queue_size < 1:
-            raise ValueError("max_queue_size must be positive")
+            raise ValueError("queue size must be positive")
         if replay_size < 1:
             raise ValueError("replay_size must be positive")
         self.max_queue_size = max_queue_size
