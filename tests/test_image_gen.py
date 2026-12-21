@@ -121,6 +121,7 @@ def test_managed_binary_requires_a_pinned_complete_bundle(tmp_path, monkeypatch)
     assert image_gen._managed_binary(cfg) == binary.resolve()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="file symlink creation may require elevated Windows privileges")
 def test_managed_binary_rejects_unpinned_or_symlinked_contents(tmp_path, monkeypatch):
     digest = configured_engine_build(monkeypatch)
     cfg = load_config(tmp_path)
