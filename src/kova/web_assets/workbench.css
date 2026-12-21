@@ -618,3 +618,299 @@ html[data-shell="workbench"] #chat-list {
 html[data-shell="workbench"][data-backgrounds="off"] #sidebar {
   background:var(--bg-base);
 }
+
+
+/* -----------------------------------------------------------------------------
+   Composition pass: make the start screen a real workspace entry point and
+   align the full conversation stack to one shared, wider reading column.
+   This only rearranges existing content and controls.
+----------------------------------------------------------------------------- */
+
+html[data-shell="workbench"] {
+  --column: min(96ch, calc(100vw - var(--sidebar-w) - var(--space-12) - var(--space-12)));
+}
+
+/* The conversation, welcome surface and composer now share the same width.
+   Prose remains capped independently so the larger canvas does not make
+   paragraphs difficult to read. */
+html[data-shell="workbench"] .messages {
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-8) calc(var(--space-12) + var(--space-2));
+}
+html[data-shell="workbench"] .message.user {
+  max-width: min(76%, 52ch);
+}
+html[data-shell="workbench"] .message.user .message-body {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px 18px 6px 18px;
+  background: var(--bg-raised);
+}
+html[data-shell="workbench"] .message.assistant > .message-label {
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+html[data-shell="workbench"] .message.assistant > .message-label .avatar {
+  width: var(--space-8);
+  height: var(--space-8);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .markdown {
+  max-width: min(72ch, 100%);
+  font-size: var(--type-size-body-comfortable);
+  line-height: 1.68;
+}
+html[data-shell="workbench"] .message.assistant > .message-body > :is(.tool-card, .approval-card, .plan-view, .changes-card, .agent-tree) {
+  max-width: min(76ch, 100%);
+}
+
+/* Welcome is a two-part composition: the purpose and the existing prompts on
+   the left, Kova's four existing activity channels on the right. */
+html[data-shell="workbench"] .is-empty .welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(18rem, .92fr);
+  grid-template-areas:
+    "mark legend"
+    "title legend"
+    "greeting legend"
+    "starters legend"
+    "edit legend";
+  align-items: start;
+  column-gap: var(--space-8);
+  row-gap: var(--space-3);
+  padding: var(--space-8);
+}
+html[data-shell="workbench"] .welcome-mark {
+  grid-area: mark;
+  width: var(--space-8);
+  height: var(--space-8);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+html[data-shell="workbench"] #welcome-title {
+  grid-area: title;
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(2rem, 3vw, 2.5rem);
+  line-height: 1.08;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+html[data-shell="workbench"] #welcome-greeting {
+  grid-area: greeting;
+  max-width: 48ch;
+  margin: 0;
+  font-size: var(--type-size-body-comfortable);
+  line-height: 1.65;
+}
+html[data-shell="workbench"] .trace-legend {
+  grid-area: legend;
+  align-self: center;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--bg-overlay) 18%, transparent);
+}
+html[data-shell="workbench"] .trace-legend::before {
+  display: none;
+}
+html[data-shell="workbench"] .trace-legend li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-height: 3.75rem;
+  padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-6) + var(--space-2));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
+}
+html[data-shell="workbench"] .trace-legend li::before {
+  top: var(--space-4);
+  left: var(--space-3);
+}
+html[data-shell="workbench"] .trace-legend li strong {
+  font-size: var(--type-size-body);
+  font-weight: 620;
+}
+html[data-shell="workbench"] .trace-legend li span {
+  display: block !important;
+  grid-column: 1;
+  max-width: none;
+  color: var(--fg-muted);
+  font-size: var(--type-size-label);
+  line-height: 1.45;
+}
+html[data-shell="workbench"] .welcome .starters {
+  grid-area: starters;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+html[data-shell="workbench"] .welcome .starter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--space-10);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+  font-size: var(--type-size-body);
+  line-height: var(--type-leading-body);
+  text-align: left;
+}
+html[data-shell="workbench"] .welcome .starter:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-raised);
+}
+html[data-shell="workbench"] #starters-edit {
+  grid-area: edit;
+  justify-self: start;
+  margin-top: 0;
+  min-height: var(--space-8);
+}
+
+/* Composer gets a clear writing area and a separate, stable control rail. */
+html[data-shell="workbench"] .compose-wrap {
+  padding: 0 var(--space-8) var(--space-6);
+}
+html[data-shell="workbench"] .composer {
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  background: var(--bg-surface);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--bg-overlay) 28%, transparent);
+}
+html[data-shell="workbench"] .composer:focus-within {
+  border-color: var(--fg-muted);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 14px 36px color-mix(in srgb, var(--bg-overlay) 28%, transparent);
+}
+html[data-shell="workbench"] .compose-row {
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+html[data-shell="workbench"] #prompt {
+  min-height: calc(var(--space-12) + var(--space-3));
+  padding: var(--space-2) var(--space-2);
+  line-height: 1.55;
+}
+html[data-shell="workbench"] :is(#send, #stop) {
+  min-width: var(--space-10);
+  min-height: var(--space-10);
+  border-radius: var(--radius-md);
+}
+
+/* Tighter but still card-based on smaller screens. */
+@media (max-width: 960px) {
+  html[data-shell="workbench"] .is-empty .welcome {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "mark"
+      "title"
+      "greeting"
+      "legend"
+      "starters"
+      "edit";
+    row-gap: var(--space-3);
+  }
+  html[data-shell="workbench"] .trace-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-self: stretch;
+    padding: var(--space-3);
+  }
+  html[data-shell="workbench"] .trace-legend li {
+    min-height: 5rem;
+    padding: var(--space-3) var(--space-2) var(--space-2) calc(var(--space-5) + var(--space-2));
+  }
+  html[data-shell="workbench"] .trace-legend li::before {
+    left: var(--space-2);
+  }
+}
+@media (max-width: 720px) {
+  html[data-shell="workbench"] {
+    --column: 100%;
+  }
+  html[data-shell="workbench"] .messages {
+    padding: var(--space-5) var(--space-4) var(--space-8);
+    gap: var(--space-6);
+  }
+  html[data-shell="workbench"] .message.user {
+    max-width: 90%;
+  }
+  html[data-shell="workbench"] .message.assistant > .message-label .avatar {
+    width: var(--space-6);
+    height: var(--space-6);
+  }
+  html[data-shell="workbench"] .is-empty .welcome {
+    padding: var(--space-5) var(--space-4);
+    row-gap: var(--space-2);
+  }
+  html[data-shell="workbench"] #welcome-title {
+    font-size: var(--type-size-heading);
+    max-width: 18ch;
+  }
+  html[data-shell="workbench"] #welcome-greeting {
+    font-size: var(--type-size-body);
+  }
+  html[data-shell="workbench"] .trace-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+  html[data-shell="workbench"] .trace-legend li {
+    min-height: 4.5rem;
+    padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-5) + var(--space-1));
+  }
+  html[data-shell="workbench"] .trace-legend li::before {
+    top: var(--space-3);
+    left: var(--space-2);
+  }
+  html[data-shell="workbench"] .trace-legend li span {
+    display: block !important;
+    font-size: 11px;
+  }
+  html[data-shell="workbench"] .welcome .starters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  html[data-shell="workbench"] .welcome .starter {
+    min-height: var(--space-10);
+    padding: var(--space-2);
+    font-size: var(--type-size-label);
+  }
+  html[data-shell="workbench"] .welcome .starter:last-child {
+    grid-column: 1 / -1;
+  }
+  html[data-shell="workbench"] .compose-wrap {
+    padding: 0 var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+  }
+  html[data-shell="workbench"] .composer {
+    padding: var(--space-0-5);
+    border-radius: 16px;
+  }
+  html[data-shell="workbench"] .compose-row {
+    gap: var(--space-1);
+    padding: var(--space-2);
+  }
+  html[data-shell="workbench"] #prompt {
+    min-height: var(--space-10);
+    padding: var(--space-2);
+  }
+}
