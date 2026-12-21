@@ -338,9 +338,11 @@
       busy = true;
       syncDraw();
       progress.hidden = false;
+      progress.setAttribute('aria-busy', 'true');
+      progressTrack.hidden = true;
       cancelInstall.hidden = true;
       progressText.textContent = 'Generating image…';
-      progressFill.style.width = '100%';
+      progressFill.style.width = '0%';
       setNotice(serverBackend()
         ? 'Sending this prompt to the configured image server. It may be remote.'
         : 'Generating locally on this computer.');
@@ -357,6 +359,8 @@
         if (!closed) setNotice(error.message, 'error');
       } finally {
         busy = false;
+        progress.setAttribute('aria-busy', 'false');
+        progressTrack.hidden = false;
         progress.hidden = true;
         syncDraw();
         if (!closed) await loadStatus();
