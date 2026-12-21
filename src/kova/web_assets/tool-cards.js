@@ -223,6 +223,32 @@ const KovaToolCards = (() => {
       }
       body.append(more);
     }
+    function output(event) {
+      const tool = tools.find(item => item.end === null && event.id && item.id === event.id);
+      if (!tool || typeof event.chunk !== 'string') return;
+      const stream = event.stream === 'stderr' ? 'stderr' : 'stdout';
+      if (!tool.streamNodes) {
+        tool.streamNodes = new Map();
+        tool.streamText = {stdout: '', stderr: ''};
+        tool.streamTotal = 0;
+        tool.streamed = true;
+      }
+      let entry = tool.streamNodes.get(stream);
+      if (!entry) {
+        const container = node('div', 'tool-card-stream');
+        const label = node('span', 'tool-card-stream-label', stream);
+        const outputNode = node('pre', 'tool-card-output');
+        container.append(label, outputNode);
+        tool.body.append(container);
+        entry = {container, outputNode};
+        tool.streamNodes.set(stream, entry);
+      }
+      const room = Math.max(0, LIMIT - tool.streamTotal);
+      const visible = event.chunk.slice(0, room);
+      tool.streamText[stream] += visible;
+      tool.streamTotal += visible.length;
+      entry.outputNode.textContent = tool.streamText[stream];
+    }
     function result(event) {
       const tool = tools.find(item => item.end === null && (event.id && item.id ? event.id === item.id : (!event.name || item.name === event.name)));
       if (!tool) return;
@@ -232,7 +258,12 @@ const KovaToolCards = (() => {
       tool.statusNode.textContent = STATUS[tool.status];
       tool.time.textContent = duration(saved ? null : tool.end - tool.start);
       const output = String(event.output ?? event.summary ?? '');
-      if (output) addOutput(tool.body, output, tool.name);
+      if (output && tool.streamed) {
+        // Replace the live preview with the normal bounded/revealable final output.
+        for (const entry of tool.streamNodes?.values() || []) entry.container.remove();
+        tool.streamNodes = null;
+        addOutput(tool.body, output, tool.name);
+      } else if (output) addOutput(tool.body, output, tool.name);
       if (event.file_change) {
         const details = KovaDiff.file(event.file_change);
         tool.fileDiff = {path: event.file_change.path, details};
@@ -272,7 +303,7 @@ const KovaToolCards = (() => {
       // A turn that ends folds its tools away, unless the reader opened them.
       if (!touched) show(false);
     }
-    return {node: card, add, preview, complete, result, enableFileReview, finish};
+    return {node: card, add, preview, complete, output, result, enableFileReview, finish};
   }
   return {create, duration};
 })();
