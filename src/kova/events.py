@@ -35,10 +35,11 @@ class EventEnvelope:
 
 @dataclass(frozen=True)
 class EventSubscription:
-    """A subscriber queue and the cursor from which its connection should start."""
+    """A bounded live queue plus a snapshot of events missed before subscribing."""
 
     queue: asyncio.Queue[EventEnvelope | None]
     initial_event_id: str
+    replay: tuple[EventEnvelope, ...] = ()
     replay_gap: str | None = None
 
 
@@ -52,7 +53,7 @@ class EventBus:
     """
 
     DEFAULT_QUEUE_SIZE = 256
-    DEFAULT_REPLAY_SIZE = 256
+    DEFAULT_REPLAY_SIZE = 512
 
     def __init__(self, max_queue_size: int = DEFAULT_QUEUE_SIZE,
                  replay_size: int = DEFAULT_REPLAY_SIZE) -> None:
@@ -61,8 +62,7 @@ class EventBus:
         if replay_size < 1:
             raise ValueError("replay_size must be positive")
         self.max_queue_size = max_queue_size
-        # A replay must fit in the bounded subscriber queue.
-        self.replay_size = min(replay_size, max_queue_size)
+        self.replay_size = replay_size
         self._instance = uuid4().hex
         self._sequence = 0
         self._history: deque[EventEnvelope] = deque(maxlen=self.replay_size)
@@ -79,6 +79,8 @@ class EventBus:
         A missing cursor starts at the current point in time. A cursor from a
         previous server instance, the future, or beyond the replay window
         yields a gap reason so the client can refresh its authoritative state.
+        Replay is returned as a bounded snapshot rather than preloaded into the
+        live queue, preserving strict ordering even when the queue is small.
         """
         queue: asyncio.Queue[EventEnvelope | None] = asyncio.Queue(maxsize=self.max_queue_size)
         with self._lock:
@@ -106,13 +108,12 @@ class EventBus:
                         initial_id = last_event_id
                         replay_after = sequence
 
+            replay = ()
             if replay_gap is None and replay_after is not None:
-                for frame in self._history:
-                    if frame.sequence > replay_after:
-                        queue.put_nowait(frame)
+                replay = tuple(frame for frame in self._history if frame.sequence > replay_after)
 
             self._subscribers.append(queue)
-            return EventSubscription(queue, initial_id, replay_gap)
+            return EventSubscription(queue, initial_id, replay, replay_gap)
 
     def unsubscribe(self, queue: asyncio.Queue[EventEnvelope | None]) -> None:
         with self._lock:
