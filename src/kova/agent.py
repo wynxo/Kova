@@ -1137,8 +1137,8 @@ class Agent:
                                            'phase': 'applying'}
                                 if name == 'run_command' and tools[name].stream is not None:
                                     output_queue = asyncio.Queue(maxsize=32)
-                                    async def emit_output(chunk):
-                                        await output_queue.put(chunk)
+                                    async def emit_output(stream, chunk):
+                                        await output_queue.put((stream, chunk))
 
                                     async def execute_streaming_command():
                                         try:
@@ -1153,12 +1153,13 @@ class Agent:
                                     sequence = 0
                                     try:
                                         while True:
-                                            chunk = await output_queue.get()
-                                            if chunk is None:
+                                            item = await output_queue.get()
+                                            if item is None:
                                                 break
+                                            stream, chunk = item
                                             sequence += 1
                                             yield {'type': 'tool_output', 'id': call['id'],
-                                                   'stream': 'combined', 'sequence': sequence,
+                                                   'stream': stream, 'sequence': sequence,
                                                    'chunk': chunk}
                                         result = await command_task
                                     finally:

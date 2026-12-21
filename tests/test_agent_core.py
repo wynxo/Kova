@@ -204,15 +204,16 @@ async def test_command_output_exit_timeout_and_stdin(tmp_path):
 async def test_command_streams_utf8_chunks_without_changing_final_output(tmp_path):
     chunks = []
 
-    async def receive(chunk):
-        chunks.append(chunk)
+    async def receive(stream, chunk):
+        chunks.append((stream, chunk))
 
     result = await run_command(
-        python_command("import os,time; os.write(1, b'first \\xe2'); time.sleep(.05); os.write(1, b'\\x82\\xac second')"),
+        python_command("import os,time; os.write(1, b'first \\xe2'); time.sleep(.05); os.write(1, b'\\x82\\xac second'); os.write(2, b'warning')"),
         tmp_path, on_output=receive)
     assert result['ok']
-    assert ''.join(chunks) == 'first € second'
-    assert 'first' in result['output'] and 'second' in result['output']
+    assert ''.join(chunk for stream, chunk in chunks if stream == 'stdout') == 'first € second'
+    assert ''.join(chunk for stream, chunk in chunks if stream == 'stderr') == 'warning'
+    assert 'first' in result['output'] and 'second' in result['output'] and 'warning' in result['output']
 
 
 @pytest.mark.parametrize('timeout', [0, -1, 301, True, float('nan')])
@@ -273,8 +274,9 @@ def real_server(tmp_path, scripts):
 
 def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sandbox):
     command = python_command(
-        "import time; from pathlib import Path; print('first', flush=True); "
-        "time.sleep(.4); Path('finished').write_text('yes'); print('second', flush=True)")
+        "import time,sys; from pathlib import Path; print('first', flush=True); "
+        "print('warning', file=sys.stderr, flush=True); time.sleep(.4); "
+        "Path('finished').write_text('yes'); print('second', flush=True)")
     with real_server(tmp_path, [tool('run_command', {'command': command}), text('Finished')]) as (client, cfg, fake, app):
         chat = client.create_chat(permission='full')
         events = []
@@ -288,11 +290,14 @@ def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sand
         result_index = next(i for i, event in enumerate(events) if event['type'] == 'tool_result')
         assert saw_live_output and chunks
         assert all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
-        # Windows pipes preserve CRLF; compare logical lines, not platform framing.
-        assert ''.join(event['chunk'] for event in chunks).replace('\r\n', '\n') == 'first\nsecond\n'
-        assert all(event['stream'] == 'combined' for event in chunks)
+        stdout = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stdout').replace('\\r\\n', '\\n')
+        stderr = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stderr').replace('\\r\\n', '\\n')
+        assert stdout == 'first\\nsecond\\n'
+        assert stderr == 'warning\\n'
+        assert [event['sequence'] for event in chunks] == sorted(event['sequence'] for event in chunks)
         assert events[result_index]['ok']
-        assert events[result_index]['output'] == 'first\nsecond\n'
+        assert 'first\\n' in events[result_index]['output'] and 'second\\n' in events[result_index]['output']
+        assert 'warning\\n' in events[result_index]['output']
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])

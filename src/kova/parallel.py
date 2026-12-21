@@ -51,7 +51,7 @@ STOPPED_RESULT = ("Error: the user stopped this call before it finished. "
 
 
 async def call_tool(tool: Tool, args: dict, *,
-                    on_output: Callable[[str], Awaitable[None]] | None = None) -> str:
+                    on_output: Callable[[str, str], Awaitable[None]] | None = None) -> str:
     """Run one tool, optionally forwarding bounded incremental text output."""
     if on_output is not None and tool.stream is not None:
         return await tool.stream(args, on_output)

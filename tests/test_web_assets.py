@@ -321,7 +321,8 @@ def test_app_routes_live_tool_output_to_command_cards() -> None:
     assert "kind === 'tool_output'" in app
     assert "toolGroup?.output(event)" in app
     assert "function output(event)" in cards
-    assert "tool.streamNode.textContent" in cards
+    assert "tool.streamNodes" in cards
+    assert "tool.streamText[stream]" in cards
     assert "tool.streamed" in cards, "the final tool result must reconcile rather than duplicate streamed output"
 
 
