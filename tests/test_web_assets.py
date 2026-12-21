@@ -354,3 +354,13 @@ def test_app_routes_live_tool_output_to_command_cards() -> None:
     assert "tool.streamNodes" in cards
     assert "tool.streamText[stream]" in cards
     assert "tool.streamed" in cards, "the final tool result must reconcile rather than duplicate streamed output"
+
+
+def test_app_routes_live_file_edit_events_to_tool_cards() -> None:
+    app = APP_JS.read_text(encoding="utf-8")
+    cards = (ASSETS / "tool-cards.js").read_text(encoding="utf-8")
+    assert "kind === 'file_edit_staged'" in app
+    assert "kind === 'file_edit_started'" in app
+    assert "toolGroup?.fileEvent(event)" in app
+    assert "function fileEvent(event)" in cards
+    assert "Writing " in cards and "Saved " in cards and "Write failed: " in cards
