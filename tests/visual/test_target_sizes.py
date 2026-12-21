@@ -148,12 +148,13 @@ def kova(chromium, tmp_path_factory):
         assert not thread.is_alive(), "Target-size server did not stop"
 
 
-def open_app(page, kova):
+def open_app(page, kova, *, classic=False):
     from playwright.sync_api import expect
 
+    route = "/app?layout=classic" if classic else "/app"
     with page.expect_response(kova.base_url + "/events"):
         with page.expect_response(kova.base_url + "/app/login"):
-            assert page.goto(f"{kova.base_url}/app#ticket={kova.app_ticket()}").ok
+            assert page.goto(f"{kova.base_url}{route}#ticket={kova.app_ticket()}").ok
     expect(page.locator("#prompt")).to_be_focused()
     page.evaluate("() => document.fonts.ready")
 
@@ -620,7 +621,7 @@ def test_trace_disclosures_follow_reading_order_with_visible_focus(chromium, kov
     with chromium.new_context(viewport={"width": width, "height": height},
                               reduced_motion="reduce", service_workers="block") as context:
         page = context.new_page()
-        open_app(page, kova)
+        open_app(page, kova, classic=True)
         prompt = page.locator("#prompt")
         prompt.fill("Show the example")
         prompt.press("Enter")
@@ -654,7 +655,7 @@ def test_phone_trace_snapshot(chromium, kova, theme):
                                   locale="en-US", timezone_id="UTC", reduced_motion="reduce",
                                   service_workers="block") as context:
             page = context.new_page()
-            open_app(page, kova)
+            open_app(page, kova, classic=True)
             prompt = page.locator("#prompt")
             prompt.fill("Show the example")
             prompt.press("Enter")

@@ -1,0 +1,620 @@
+/*
+ * Workbench: a conversation-first Kova shell with the live trace restored.
+ * This is a layout treatment only. It keeps the app's existing DOM, routes,
+ * model picker, composer, workspace tabs and keyboard behavior intact.
+ * Every visual value comes from Kova's semantic tokens.
+ */
+
+html[data-shell="workbench"] {
+  --sidebar-w:calc(var(--space-12) * 5 + var(--space-4));
+  --column:var(--type-measure-chat);
+}
+
+/* Sidebar: quiet navigation, clear hierarchy, no stacks of floating cards. */
+html[data-shell="workbench"] #sidebar {
+  padding:var(--space-4) var(--space-3) var(--space-3);
+  background:var(--bg-surface);
+  border-right:var(--space-0-5) solid var(--border-subtle);
+}
+html[data-shell="workbench"] .sidebar-head {
+  min-height:var(--space-10);
+  padding:0 var(--space-2) var(--space-5);
+}
+html[data-shell="workbench"] .app-switch-button {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--space-2);
+  height:var(--space-10);
+  padding:0 var(--space-2);
+  border-radius:var(--radius-md);
+  font-size:var(--type-size-title);
+  font-weight:650;
+  letter-spacing:-.02em;
+}
+html[data-shell="workbench"] .app-switch-button::before {
+  content:"";
+  display:block;
+  flex:none;
+  width:var(--space-6);
+  height:var(--space-6);
+  background:var(--fg-default);
+  -webkit-mask:url("/app/assets/mark.svg") center/contain no-repeat;
+  mask:url("/app/assets/mark.svg") center/contain no-repeat;
+}
+html[data-shell="workbench"] .app-switch-button:hover {
+  background:var(--bg-raised);
+}
+html[data-shell="workbench"] .new-chat {
+  height:var(--space-10);
+  margin-block:var(--space-1) var(--space-2);
+  padding-inline:var(--space-3);
+  border:var(--space-0-5) solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  background:var(--bg-base);
+  font-weight:560;
+}
+html[data-shell="workbench"] .new-chat:hover:not(:disabled) {
+  border-color:var(--border-strong);
+  background:var(--bg-raised);
+}
+html[data-shell="workbench"] .search {
+  height:var(--space-8);
+  margin:var(--space-2) 0 var(--space-3);
+  padding-inline:var(--space-3);
+  border:var(--space-0-5) solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  background:var(--bg-base);
+}
+html[data-shell="workbench"] .search:hover,
+html[data-shell="workbench"] .search:focus-within {
+  background:var(--bg-base);
+  border-color:var(--border-strong);
+}
+html[data-shell="workbench"] #chat-list {
+  gap:var(--space-0-5);
+  padding-inline:var(--space-1);
+}
+html[data-shell="workbench"] .history-row {
+  min-height:var(--space-8);
+  border-radius:var(--radius-sm);
+}
+html[data-shell="workbench"] .history-row:hover,
+html[data-shell="workbench"] .history-row:focus-within {
+  background:var(--bg-raised);
+}
+html[data-shell="workbench"] .history-row.active {
+  background:var(--bg-raised);
+}
+html[data-shell="workbench"] .history-row.active::before {
+  top:var(--space-2);
+  bottom:var(--space-2);
+  width:var(--space-0-5);
+}
+html[data-shell="workbench"] .history-open {
+  padding:var(--space-2) var(--space-10) var(--space-2) var(--space-3);
+}
+html[data-shell="workbench"] .history-title {
+  font-size:var(--type-size-body);
+  font-weight:500;
+}
+html[data-shell="workbench"] .sidebar-footer {
+  margin-top:var(--space-3);
+  padding-top:var(--space-2);
+  border-top:var(--space-0-5) solid var(--border-subtle);
+}
+html[data-shell="workbench"] .nav-row {
+  height:var(--space-10);
+  border-radius:var(--radius-md);
+}
+html[data-shell="workbench"] .project-group {
+  margin-block:var(--space-1);
+}
+html[data-shell="workbench"] .project-name {
+  border-radius:var(--radius-sm);
+}
+html[data-shell="workbench"] .project-body {
+  margin-inline-start:var(--space-3);
+}
+
+/* Header: identity on the left, mode and run state at the right. */
+html[data-shell="workbench"] .topbar {
+  height:var(--space-12);
+  gap:var(--space-2);
+  padding-inline:var(--space-5);
+  border-bottom:var(--space-0-5) solid var(--border-subtle);
+}
+html[data-shell="workbench"] .is-empty .topbar {
+  border-bottom-color:var(--border-subtle);
+}
+html[data-shell="workbench"] .chat-title {
+  font-size:var(--type-size-body);
+  font-weight:560;
+  letter-spacing:-.01em;
+}
+html[data-shell="workbench"] .is-empty .chat-title {
+  color:var(--fg-muted);
+}
+html[data-shell="workbench"] .mode-top {
+  position:static;
+  inset:auto;
+  transform:none;
+  z-index:auto;
+  margin-inline-start:auto;
+}
+html[data-shell="workbench"] .mode-switch.segmented {
+  gap:var(--space-1);
+  padding:var(--space-0-5);
+  border:var(--space-0-5) solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  background:transparent;
+  box-shadow:none;
+}
+html[data-shell="workbench"] .mode-switch.segmented [role="radio"] {
+  height:var(--space-8);
+  padding-inline:var(--space-3);
+  border-radius:var(--radius-sm);
+  font-size:var(--type-size-label);
+  font-weight:560;
+}
+html[data-shell="workbench"] .mode-switch.segmented [role="radio"][aria-checked="true"] {
+  background:var(--bg-raised);
+  color:var(--fg-default);
+  box-shadow:none;
+}
+html[data-shell="workbench"] .mode-fork-button {
+  height:var(--space-8);
+  padding-inline:var(--space-2);
+  border-radius:var(--radius-md);
+  background:var(--bg-surface);
+}
+html[data-shell="workbench"] .activity-button {
+  min-width:var(--space-8);
+  border-radius:var(--radius-md);
+}
+html[data-shell="workbench"] .chat-menu > summary {
+  border-radius:var(--radius-md);
+}
+
+/* Conversation: one generous reading measure with a recognizable step trace. */
+html[data-shell="workbench"] #scroll-area {
+  scrollbar-gutter:stable;
+}
+html[data-shell="workbench"] .messages {
+  gap:var(--space-8);
+  padding:var(--space-8) var(--space-8) var(--space-10);
+}
+html[data-shell="workbench"] .message {
+  animation:none;
+}
+html[data-shell="workbench"] .message.user {
+  max-width:min(78%, calc(var(--space-12) * 12));
+}
+html[data-shell="workbench"] .message.user .message-body {
+  padding:var(--space-3) var(--space-4);
+  border-radius:var(--radius-lg);
+  background:var(--bg-raised);
+  font-size:var(--type-size-body-comfortable);
+  line-height:var(--type-leading-body);
+}
+html[data-shell="workbench"] .message.assistant > .message-label {
+  display:flex !important;
+  align-items:center;
+  gap:var(--space-2);
+  margin-bottom:var(--space-1);
+  color:var(--fg-default);
+  font-size:var(--type-size-body);
+  font-weight:620;
+}
+html[data-shell="workbench"] .message.assistant > .message-label .avatar {
+  width:var(--space-6);
+  height:var(--space-6);
+}
+html[data-shell="workbench"] .message.assistant > .message-body {
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-3);
+  position:relative;
+  padding:var(--space-2) 0 0 var(--space-8) !important;
+}
+html[data-shell="workbench"] .message.assistant > .message-body::before {
+  display:block !important;
+  top:0;
+  bottom:var(--space-2);
+  left:calc(var(--space-5) / 2 - var(--space-0-5) / 2);
+  width:var(--space-0-5);
+  background:linear-gradient(var(--fg-faint), var(--border-subtle) var(--space-8));
+}
+html[data-shell="workbench"] .message.assistant > .message-body > :is(.reasoning, .tool-card, .agent-tree, .plan-view, .markdown, .approval-card, .turn-status, .turn-error, .activity, .changes-card, .tool)::before {
+  display:block !important;
+  left:calc(-1 * var(--space-8) + var(--space-5) / 2 - var(--space-3) / 2);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .approval-card::after {
+  display:block !important;
+  left:calc(-1 * var(--space-8) + var(--space-5) / 2 - var(--space-0-5) / 2);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .markdown {
+  max-width:var(--type-measure-prose);
+  line-height:var(--type-leading-body);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .markdown::before {
+  background:var(--fg-default);
+}
+html[data-shell="workbench"] .message.assistant .message-actions {
+  opacity:0;
+}
+html[data-shell="workbench"] .message.assistant:hover .message-actions,
+html[data-shell="workbench"] .message.assistant:focus-within .message-actions,
+html[data-shell="workbench"] .message.assistant:last-of-type .message-actions {
+  opacity:1;
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool-card {
+  margin-block:var(--space-1);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool-card .tool-card-summary {
+  padding-inline:0;
+  border-radius:var(--radius-sm);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool-card .tool-card-summary:hover {
+  background:var(--bg-surface);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool-card .tool-card-rows {
+  margin-inline-start:var(--space-2);
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool {
+  border:0;
+  border-radius:0;
+  border-top:var(--space-0-5) solid var(--border-subtle);
+  background:transparent;
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool .tool-row {
+  padding-inline:0;
+}
+html[data-shell="workbench"] .message.assistant > .message-body > .tool .tool-output {
+  padding-inline:var(--space-3);
+  border-top:var(--space-0-5) solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  background:var(--bg-surface);
+}
+html[data-shell="workbench"] .thinking > summary {
+  padding-inline:0;
+  border-radius:var(--radius-sm);
+}
+html[data-shell="workbench"] .thinking > summary:hover {
+  background:transparent;
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .plan-view {
+  padding-block:var(--space-2);
+}
+html[data-shell="workbench"] .approval-card {
+  max-width:var(--type-measure-prose);
+}
+
+/* Start screen: Kova's own trace is introduced, not replaced with a generic hero. */
+html[data-shell="workbench"] .is-empty #scroll-area {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  scrollbar-gutter:auto;
+}
+html[data-shell="workbench"] .is-empty .welcome {
+  margin:0 auto;
+  padding:var(--space-8);
+  text-align:left;
+  align-items:flex-start;
+}
+html[data-shell="workbench"] .welcome-mark {
+  display:block !important;
+  width:var(--space-8);
+  height:var(--space-8);
+  margin:0 0 var(--space-5);
+}
+html[data-shell="workbench"] .welcome h1 {
+  max-width:24ch;
+  font-size:var(--type-size-display);
+  line-height:var(--type-leading-tight);
+  font-weight:660;
+  letter-spacing:-.035em;
+}
+html[data-shell="workbench"] #welcome-title {
+  font-size:var(--type-size-display);
+  line-height:var(--type-leading-tight);
+  font-weight:660;
+  letter-spacing:-.035em;
+}
+html[data-shell="workbench"] #welcome-greeting {
+  display:block !important;
+  max-width:var(--type-measure-prose);
+  margin-top:var(--space-3);
+  font-size:var(--type-size-body-comfortable);
+  line-height:var(--type-leading-body);
+  color:var(--fg-muted);
+}
+html[data-shell="workbench"] .trace-legend {
+  display:grid !important;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:var(--space-3) var(--space-6);
+  max-width:calc(var(--space-12) * 13);
+  margin:var(--space-8) 0 0;
+  padding:0 0 0 var(--space-8);
+  border:0;
+}
+html[data-shell="workbench"] .trace-legend::before {
+  left:calc(var(--space-5) / 2 - var(--space-0-5) / 2);
+}
+html[data-shell="workbench"] .trace-legend li {
+  grid-template-columns:auto minmax(0, 1fr);
+  gap:var(--space-1) var(--space-2);
+  align-items:baseline;
+  font-size:var(--type-size-label);
+}
+html[data-shell="workbench"] .trace-legend li strong {
+  font-weight:620;
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .trace-legend li span {
+  grid-column:1 / -1;
+  max-width:32ch;
+  color:var(--fg-faint);
+  font-size:var(--type-size-label);
+}
+html[data-shell="workbench"] .welcome .starters {
+  justify-content:flex-start;
+  gap:var(--space-2) var(--space-3);
+  margin-top:var(--space-6);
+}
+html[data-shell="workbench"] .welcome .starter {
+  min-height:var(--space-8);
+  padding:var(--space-1) var(--space-3);
+  border:var(--space-0-5) solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  background:transparent;
+  color:var(--fg-muted);
+  text-decoration:none;
+}
+html[data-shell="workbench"] .welcome .starter:hover {
+  background:var(--bg-surface);
+  border-color:var(--border-strong);
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .is-empty main::after {
+  display:none;
+}
+
+/* Composer: a writing surface, not a floating pill. The text gets its own row;
+   tools and model controls stay in a stable footer. */
+html[data-shell="workbench"] .compose-wrap {
+  max-width:var(--column);
+  padding:0 var(--space-8) var(--space-6);
+}
+html[data-shell="workbench"] .is-empty .compose-wrap {
+  padding-bottom:var(--space-6);
+}
+html[data-shell="workbench"] .composer {
+  border:var(--space-0-5) solid var(--border-strong);
+  border-radius:var(--radius-lg);
+  background:var(--bg-surface);
+  box-shadow:none;
+}
+html[data-shell="workbench"] .composer:focus-within {
+  border-color:var(--fg-muted);
+}
+html[data-shell="workbench"] .compose-row {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    "prompt prompt prompt prompt"
+    "more context options send";
+  align-items:center;
+  gap:var(--space-2);
+  padding:var(--space-2) var(--space-3);
+}
+html[data-shell="workbench"] #prompt {
+  grid-area:prompt;
+  min-height:calc(var(--space-12) + var(--space-2));
+  max-height:calc(var(--space-12) * 4);
+  padding:var(--space-2) var(--space-1);
+  font-size:var(--type-size-body-comfortable);
+}
+html[data-shell="workbench"] .compose-more { grid-area:more; }
+html[data-shell="workbench"] .context-ring { grid-area:context; }
+html[data-shell="workbench"] .chat-options-wrap { grid-area:options; }
+html[data-shell="workbench"] #send,
+html[data-shell="workbench"] #stop {
+  grid-area:send;
+  justify-self:end;
+  border-radius:var(--radius-md);
+}
+html[data-shell="workbench"] #queue,
+html[data-shell="workbench"] #steer {
+  grid-area:send;
+  justify-self:end;
+}
+html[data-shell="workbench"] .compose-icon,
+html[data-shell="workbench"] .model-chip {
+  border-radius:var(--radius-md);
+}
+html[data-shell="workbench"] .model-chip {
+  max-width:calc(var(--space-12) * 4);
+  background:transparent;
+}
+html[data-shell="workbench"] .model-chip:hover:not(:disabled),
+html[data-shell="workbench"] .model-chip[aria-expanded="true"] {
+  background:var(--bg-raised);
+}
+html[data-shell="workbench"] .composer:has(#queue:not([hidden])) .chat-options-wrap {
+  display:none;
+}
+html[data-shell="workbench"] .status-bar {
+  margin-top:var(--space-2);
+}
+
+/* Workspace panels stay on demand; reduce the sensation of a second app. */
+html[data-shell="workbench"] .side-panel {
+  background:var(--bg-surface);
+  border-left:var(--space-0-5) solid var(--border-subtle);
+}
+html[data-shell="workbench"] .side-panel-head {
+  min-height:var(--space-12);
+  padding-inline:var(--space-4);
+  border-bottom:var(--space-0-5) solid var(--border-subtle);
+}
+html[data-shell="workbench"] .side-panel-body {
+  padding:var(--space-4);
+}
+html[data-shell="workbench"] .side-panel-tab {
+  border-radius:var(--radius-sm);
+}
+html[data-shell="workbench"] .side-panel-tab[aria-selected="true"] {
+  background:var(--bg-raised);
+}
+
+/* Keyboard and mobile layouts keep the same hierarchy. */
+html[data-shell="workbench"] :is(.app-switch-button, .new-chat, .search, .history-open, .mode-switch button, .mode-fork-button, .compose-icon, .model-chip, .send):focus-visible {
+  outline:var(--space-0-5) solid var(--accent-default);
+  outline-offset:var(--space-0-5);
+}
+@media (max-width:720px) {
+  html[data-shell="workbench"] #sidebar {
+    width:min(var(--sidebar-w), 86vw);
+  }
+  html[data-shell="workbench"] .topbar {
+    gap:var(--space-1);
+    padding-inline:var(--space-2);
+  }
+  html[data-shell="workbench"] .mode-top {
+    margin-inline-start:auto;
+  }
+  html[data-shell="workbench"] .messages {
+    padding:var(--space-5) var(--space-4) var(--space-6);
+    gap:var(--space-6);
+  }
+  html[data-shell="workbench"] .message.user {
+    max-width:min(90%, var(--type-measure-prose));
+  }
+  html[data-shell="workbench"] .message.assistant > .message-body {
+    padding-left:var(--space-6) !important;
+  }
+  html[data-shell="workbench"] .message.assistant > .message-body::before {
+    left:calc(var(--space-4) / 2 - var(--space-0-5) / 2);
+  }
+  html[data-shell="workbench"] .message.assistant > .message-body > :is(.reasoning, .tool-card, .agent-tree, .plan-view, .markdown, .approval-card, .turn-status, .turn-error, .activity, .changes-card, .tool)::before {
+    left:calc(-1 * var(--space-6) + var(--space-4) / 2 - var(--space-3) / 2);
+  }
+  html[data-shell="workbench"] .message.assistant > .message-body > .approval-card::after {
+    left:calc(-1 * var(--space-6) + var(--space-4) / 2 - var(--space-0-5) / 2);
+  }
+  html[data-shell="workbench"] .welcome {
+    padding:var(--space-5) var(--space-4);
+  }
+  html[data-shell="workbench"] .welcome h1 {
+    font-size:var(--type-size-heading);
+  }
+  html[data-shell="workbench"] .trace-legend {
+    grid-template-columns:minmax(0, 1fr);
+    gap:var(--space-2);
+    margin-top:var(--space-5);
+  }
+  html[data-shell="workbench"] .trace-legend li span {
+    display:none;
+  }
+  html[data-shell="workbench"] .welcome .starters {
+    gap:var(--space-1) var(--space-2);
+  }
+  html[data-shell="workbench"] .compose-wrap {
+    padding:0 var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+  }
+  html[data-shell="workbench"] .compose-row {
+    grid-template-columns:minmax(0, 1fr) auto auto auto;
+    gap:var(--space-1);
+    padding:var(--space-2);
+  }
+  html[data-shell="workbench"] #prompt {
+    min-height:var(--space-10);
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-shell="workbench"] *,
+  html[data-shell="workbench"] *::before,
+  html[data-shell="workbench"] *::after {
+    animation-duration:var(--motion-instant) !important;
+    animation-iteration-count:1 !important;
+    scroll-behavior:auto !important;
+    transition-duration:var(--motion-instant) !important;
+  }
+}
+
+
+/* Workspace shortcuts use the existing app actions; they are navigation, not
+   decorative cards. Keep the visual weight below the conversation list. */
+html[data-shell="workbench"] .workbench-nav {
+  display:grid;
+  gap:var(--space-0-5);
+  margin:var(--space-3) 0 var(--space-4);
+  padding:0 var(--space-1);
+}
+html[data-shell="workbench"] .workbench-sidebar-label {
+  margin:var(--space-1) var(--space-2) var(--space-1);
+  color:var(--fg-faint);
+  font-size:var(--type-size-label);
+  font-weight:560;
+  line-height:var(--type-leading-tight);
+}
+html[data-shell="workbench"] .workbench-nav-row {
+  display:flex;
+  align-items:center;
+  gap:var(--space-3);
+  width:100%;
+  min-height:var(--space-12);
+  padding:0 var(--space-2);
+  border:0;
+  border-radius:var(--radius-sm);
+  background:transparent;
+  color:var(--fg-muted);
+  font:inherit;
+  font-size:var(--type-size-body);
+  font-weight:480;
+  text-align:left;
+  cursor:pointer;
+  transition:background-color var(--motion-fast) var(--motion-ease-standard),
+             color var(--motion-fast) var(--motion-ease-standard);
+}
+html[data-shell="workbench"] .workbench-nav-row .icon {
+  width:var(--space-4);
+  height:var(--space-4);
+  color:var(--fg-faint);
+}
+html[data-shell="workbench"] .workbench-nav-row:hover {
+  background:var(--bg-raised);
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .workbench-nav-row:hover .icon {
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .workbench-nav-row[aria-current="page"] {
+  background:var(--bg-raised);
+  color:var(--fg-default);
+  font-weight:560;
+}
+html[data-shell="workbench"] .workbench-nav-row[aria-current="page"] .icon {
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .workbench-nav-row:focus-visible {
+  outline:var(--space-0-5) solid var(--accent-default);
+  outline-offset:var(--space-0-5);
+}
+html[data-shell="workbench"] .workbench-history-label {
+  margin-top:var(--space-4);
+  margin-bottom:var(--space-2);
+}
+html[data-shell="workbench"] #chat-list {
+  margin-top:0;
+}
+
+
+/* Respect the user's explicit opaque-panel preference in Workbench as well. */
+html[data-shell="workbench"][data-backgrounds="off"] #sidebar {
+  background:var(--bg-base);
+}

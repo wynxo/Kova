@@ -110,7 +110,7 @@
       const directory = bots && !started;
       $('bot-directory').hidden = !directory;
       document.body.classList.toggle('bots-idle', directory);
-      if (title && !started) title.textContent = mode === 'chat' ? 'What’s on your mind?' : 'What should we get done?';
+      if (title && !started) title.textContent = mode === 'chat' ? 'What’s on your mind?' : (document.documentElement.dataset.shell === 'workbench' ? 'Kova shows its work.' : 'What should we get done?');
     }
 
     return {refresh, setApp, app: () => currentApp};
