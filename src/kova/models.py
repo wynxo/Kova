@@ -286,7 +286,7 @@ class ModelClient:
         for index, call in sorted(calls.items()):
             if not call["id"]:
                 call["id"] = f"call_{index}"
-            yield ModelEvent("tool_call", tool_call=call)
+            yield ModelEvent("tool_call", tool_call={"index": index, **call})
         if usage:
             yield ModelEvent("usage", usage=usage)
         yield ModelEvent("done")
