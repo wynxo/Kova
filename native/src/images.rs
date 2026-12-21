@@ -1003,7 +1003,7 @@ mod thumbnail_batch_tests {
         assert!(super::decode(&invalid_signature).is_none());
         assert!(super::decode_full(&invalid_signature).is_none());
 
-        let truncated = b"\\x89PNG\\r\\n\\x1a\\n";
+        let truncated = b"\x89PNG\r\n\x1a\n";
         assert!(super::decode(truncated).is_none());
         assert!(super::decode_full(truncated).is_none());
 
