@@ -309,7 +309,7 @@
             progressFill.style.width = total > 0 ? Math.min(100, completed / total * 100) + '%' : '0%';
           } else if (event.type === 'error') {
             failure = event.message || 'The model could not be installed.';
-          } else if (event.type === 'done') {
+          } else if (event.type === 'done' && event.model === model.id) {
             finished = true;
             progressText.textContent = 'Model installed and verified.';
             progressFill.style.width = '100%';
