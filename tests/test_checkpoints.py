@@ -446,13 +446,14 @@ def test_multiple_file_edits_stream_failures_and_remain_rollbackable(server):
     assert failed[0]["phase"] == "failed"
 
     review = next(event for event in events if event["type"] == "review")
-    assert {row["path"] for row in review["files"]} == {"first.txt", "nested/second.txt"}
+    normalize_path = lambda value: str(value).replace(chr(92), "/")
+    assert {normalize_path(row["path"]) for row in review["files"]} == {"first.txt", "nested/second.txt"}
     assert (project / "first.txt").read_text() == "first"
     assert (project / "nested" / "second.txt").read_text() == "second"
 
     restored = client.restore_checkpoint(chat["id"], review["checkpoint_id"])
     assert restored["ok"] is True and restored["failed"] == []
-    assert set(restored["deleted"]) == {"first.txt", "nested/second.txt"}
+    assert {normalize_path(path) for path in restored["deleted"]} == {"first.txt", "nested/second.txt"}
     assert not (project / "first.txt").exists()
     assert not (project / "nested" / "second.txt").exists()
 
