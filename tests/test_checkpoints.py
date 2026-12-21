@@ -351,3 +351,107 @@ def test_file_edit_stream_orders_preview_apply_and_final_diff(server):
     assert events[completed]["phase"] == "applied"
     assert events[completed]["file_change"]["path"] == "notes.txt"
     assert target.read_text(encoding="utf-8") != original
+
+
+
+def test_apply_restore_rejects_parent_symlink_without_touching_outside(tmp_path):
+    blobs = BlobStore(tmp_path / "blobs")
+    root = tmp_path / "project"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    target = outside / "keep.txt"
+    target.write_text("outside")
+    link = root / "nested"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this runner")
+
+    result = apply_restore(root, [("nested/keep.txt", blobs.put(b"restored"))], blobs)
+
+    assert result["restored"] == []
+    assert result["failed"] and result["failed"][0]["path"] == "nested/keep.txt"
+    assert target.read_text() == "outside"
+
+
+def test_apply_restore_refuses_symlinked_root(tmp_path):
+    blobs = BlobStore(tmp_path / "blobs")
+    real_root = tmp_path / "real-project"
+    alias = tmp_path / "project-link"
+    real_root.mkdir()
+    target = real_root / "notes.txt"
+    target.write_text("outside")
+    try:
+        alias.symlink_to(real_root, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this runner")
+
+    result = apply_restore(alias, [("notes.txt", blobs.put(b"restored"))], blobs)
+
+    assert result["restored"] == []
+    assert result["failed"] and result["failed"][0]["path"] == "notes.txt"
+    assert target.read_text() == "outside"
+
+
+def test_apply_restore_recreates_missing_parent_directories(tmp_path):
+    blobs = BlobStore(tmp_path / "blobs")
+    root = tmp_path / "project"
+    root.mkdir()
+
+    result = apply_restore(root, [("nested/deep/notes.txt", blobs.put(b"restored"))], blobs)
+
+    assert result == {"restored": ["nested/deep/notes.txt"], "deleted": [], "failed": []}
+    assert (root / "nested" / "deep" / "notes.txt").read_bytes() == b"restored"
+
+
+def test_apply_restore_rejects_symlink_targets_and_traversal(tmp_path):
+    blobs = BlobStore(tmp_path / "blobs")
+    root = tmp_path / "project"
+    outside = tmp_path / "outside.txt"
+    root.mkdir()
+    outside.write_text("outside")
+    link = root / "linked.txt"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("file symlinks are unavailable on this runner")
+
+    result = apply_restore(root, [
+        ("linked.txt", None),
+        ("../outside.txt", blobs.put(b"do not write")),
+    ], blobs)
+
+    assert result["deleted"] == [] and result["restored"] == []
+    assert [row["path"] for row in result["failed"]] == ["linked.txt", "../outside.txt"]
+    assert link.is_symlink() and outside.read_text() == "outside"
+
+
+def test_multiple_file_edits_stream_failures_and_remain_rollbackable(server):
+    client, cfg, app, project = server
+    chat = client.create_chat(cwd=str(project), permission="auto")
+    events = stream(client, app, chat["id"], "write two files, then try the missing edit", [
+        tool("write_file", {"path": "first.txt", "content": "first"}),
+        tool("write_file", {"path": "nested/second.txt", "content": "second"}),
+        tool("edit_file", {"path": "missing.txt", "old_text": "old", "new_text": "new"}),
+        text("The two writes succeeded; the missing-file edit failed."),
+    ])
+
+    applied = [event for event in events if event["type"] == "file_edit_completed"]
+    failed = [event for event in events if event["type"] == "file_edit_failed"]
+    assert [event["path"] for event in applied] == ["first.txt", "nested/second.txt"]
+    assert [event["path"] for event in failed] == ["missing.txt"]
+    assert all(event["phase"] == "applied" for event in applied)
+    assert failed[0]["phase"] == "failed"
+
+    review = next(event for event in events if event["type"] == "review")
+    normalize_path = lambda value: str(value).replace(chr(92), "/")
+    assert {normalize_path(row["path"]) for row in review["files"]} == {"first.txt", "nested/second.txt"}
+    assert (project / "first.txt").read_text() == "first"
+    assert (project / "nested" / "second.txt").read_text() == "second"
+
+    restored = client.restore_checkpoint(chat["id"], review["checkpoint_id"])
+    assert restored["ok"] is True and restored["failed"] == []
+    assert {normalize_path(path) for path in restored["deleted"]} == {"first.txt", "nested/second.txt"}
+    assert not (project / "first.txt").exists()
+    assert not (project / "nested" / "second.txt").exists()
