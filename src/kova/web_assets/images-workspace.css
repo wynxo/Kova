@@ -107,3 +107,18 @@
   .images-draw-controls { align-items:stretch; }
   .images-draw-controls > button { flex:1; }
 }
+
+.images-workspace :focus-visible {
+  outline:2px solid var(--accent-default);
+  outline-offset:var(--space-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .images-workspace *,
+  .images-workspace *::before,
+  .images-workspace *::after {
+    animation:none !important;
+    transition:none !important;
+    scroll-behavior:auto !important;
+  }
+}
