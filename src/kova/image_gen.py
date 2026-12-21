@@ -454,9 +454,38 @@ def engine_artifact(*, cpu: bool) -> Artifact | None:
     return Artifact(url, name, size, digest)
 
 
+def _safe_engine_directory(cfg: Config, *, create: bool = False) -> Path | None:
+    """Resolve the managed image-engine directory without following managed symlinks."""
+    image_root = root(cfg)
+    folder = image_root / "engine"
+    try:
+        if create:
+            if image_root.exists() or image_root.is_symlink():
+                if not stat.S_ISDIR(image_root.lstat().st_mode):
+                    return None
+            else:
+                image_root.mkdir(parents=True, exist_ok=True)
+            if folder.exists() or folder.is_symlink():
+                if not stat.S_ISDIR(folder.lstat().st_mode):
+                    return None
+            else:
+                folder.mkdir()
+        image_info = image_root.lstat()
+        engine_info = folder.lstat()
+        if not stat.S_ISDIR(image_info.st_mode) or not stat.S_ISDIR(engine_info.st_mode):
+            return None
+        image_real = image_root.resolve(strict=True)
+        engine_real = folder.resolve(strict=True)
+        if engine_real.parent != image_real:
+            return None
+        return engine_real
+    except (OSError, RuntimeError):
+        return None
+
+
 def _managed_binary(cfg: Config) -> Path | None:
-    folder = root(cfg) / "engine"
-    if not folder.is_dir():
+    folder = _safe_engine_directory(cfg)
+    if folder is None:
         return None
     # Only an unpacked bundle that finished (its .complete marker) counts.
     found = [path for bundle in folder.glob("*.d") if (bundle / ".complete").is_file()
@@ -486,7 +515,9 @@ async def install_engine(cfg: Config, *, cpu: bool,
     artifact = engine_artifact(cpu=cpu)
     if artifact is None:
         raise ImageGenError(ENGINE_HELP)
-    folder = root(cfg) / "engine"
+    folder = _safe_engine_directory(cfg, create=True)
+    if folder is None:
+        raise ImageGenError("The managed image-engine directory is unsafe or cannot be created. Remove the symlink and retry.")
     archive = folder / artifact.name
     destination = folder / (artifact.name + ".d")
     staging = folder / (artifact.name + ".unpack")

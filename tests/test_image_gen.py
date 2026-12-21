@@ -119,6 +119,33 @@ def test_installed_models_reject_symlinked_managed_directories(tmp_path, monkeyp
         list(asyncio.run(drain(image_gen.install_model(cfg, "one", profile(8)))))
 
 
+# -- managed image-engine directory ----------------------------------------------
+
+
+@pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
+def test_image_engine_install_refuses_a_symlinked_directory_before_download(tmp_path, monkeypatch):
+    cfg = load_config(tmp_path)
+    image_gen.root(cfg).mkdir(parents=True)
+    outside = tmp_path / "outside-engine"
+    outside.mkdir()
+    (image_gen.root(cfg) / "engine").symlink_to(outside, target_is_directory=True)
+    artifact = Artifact("https://example.invalid/sd-server.tar.gz", "sd-server.tar.gz", 1024, "a" * 64)
+    monkeypatch.setattr(image_gen, "engine_artifact", lambda *, cpu: artifact)
+
+    with pytest.raises(image_gen.ImageGenError, match="managed image-engine directory is unsafe"):
+        asyncio.run(drain(image_gen.install_engine(cfg, cpu=False)))
+
+    assert list(outside.iterdir()) == []
+    assert image_gen._managed_binary(cfg) is None
+
+
+def test_managed_image_engine_directory_is_created_without_symlinks(tmp_path):
+    cfg = load_config(tmp_path)
+    folder = image_gen._safe_engine_directory(cfg, create=True)
+    assert folder == image_gen.root(cfg).resolve() / "engine"
+    assert folder.is_dir() and not folder.is_symlink()
+
+
 # -- downloads -------------------------------------------------------------------
 
 def tiny_models(blobs: dict[str, bytes]):
