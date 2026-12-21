@@ -13,6 +13,10 @@ import json
 import os
 import re
 import stat
+from concurrent.futures import ThreadPoolExecutor
+import zlib
+import threading
+import struct
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -28,6 +32,14 @@ from kova.server import create_app
 from tests.fake_model import FakeModel
 
 GIB = image_gen.GIB
+
+
+def png_ihdr(width: int, height: int, *, bit_depth: int = 8, color_type: int = 2,
+             compression: int = 0, filter_method: int = 0, interlace: int = 0) -> bytes:
+    data = struct.pack(">IIBBBBB", width, height, bit_depth, color_type,
+                       compression, filter_method, interlace)
+    chunk = b"IHDR" + data
+    return image_gen.PNG_MAGIC + struct.pack(">I", 13) + chunk + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
 FAKE = Path(__file__).with_name("fake_sd_server.py")
 posix_only = pytest.mark.skipif(os.name == "nt", reason="the stand-in engine is a shell script")
 
@@ -557,3 +569,227 @@ def test_the_bundled_images_plugin_is_pinned():
     finally:
         staged.cleanup()
     assert [p.name for p in plugins.installed(Path("/nonexistent"))] == []
+
+
+def test_png_dimensions_accepts_valid_bounded_ihdr():
+    assert image_gen._png_dimensions(png_ihdr(1024, 768)) == (1024, 768)
+    assert image_gen._png_dimensions(png_ihdr(8192, 1)) == (8192, 1)
+
+
+@pytest.mark.parametrize("width,height", [
+    (0, 1), (1, 0), (8193, 1), (1, 8193), (8192, 8192), (10_000_000, 1),
+])
+
+
+def test_png_dimensions_rejects_oversized_or_invalid_dimensions(width, height):
+    assert image_gen._png_dimensions(png_ihdr(width, height)) is None
+
+
+def test_png_dimensions_rejects_missing_truncated_or_corrupt_ihdr():
+    valid = png_ihdr(64, 64)
+    assert image_gen._png_dimensions(image_gen.PNG_MAGIC) is None
+    assert image_gen._png_dimensions(valid[:30]) is None
+    corrupt_crc = valid[:-1] + bytes([valid[-1] ^ 0xFF])
+    assert image_gen._png_dimensions(corrupt_crc) is None
+    wrong_chunk = valid[:12] + b"JHDR" + valid[16:]
+    assert image_gen._png_dimensions(wrong_chunk) is None
+
+@pytest.mark.parametrize("options", [
+    {"bit_depth": 3, "color_type": 2},
+    {"bit_depth": 16, "color_type": 3},
+    {"color_type": 1},
+    {"compression": 1},
+    {"filter_method": 1},
+    {"interlace": 2},
+])
+
+
+def test_png_dimensions_rejects_invalid_ihdr_format_fields(options):
+    assert image_gen._png_dimensions(png_ihdr(64, 64, **options)) is None
+
+
+def test_save_rejects_png_with_excessive_dimensions_before_creating_gallery(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    with pytest.raises(image_gen.ImageGenError, match="supported dimensions"):
+        image_gen._save(cfg, png_ihdr(9000, 9000), {"prompt": "too large"})
+    assert not image_gen.output_dir(cfg).exists()
+
+
+# -- the catalog and fit ----------------------------------------------------------
+
+
+@pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
+def test_image_output_directory_symlink_is_rejected_for_read_and_write(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    cfg.files_path.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    name = "2026-12-21-120000-outside-image.png"
+    (outside / name).write_bytes(image_gen.PNG_MAGIC + b"fixture")
+    (cfg.files_path / image_gen.IMAGES_FOLDER).symlink_to(outside, target_is_directory=True)
+
+    assert image_gen.gallery(cfg) == []
+    assert image_gen.image_path(cfg, name) is None
+    with pytest.raises(image_gen.ImageGenError, match="managed Images folder is unsafe"):
+        image_gen._save(cfg, png_ihdr(32, 32), {"prompt": "new picture"})
+    assert sorted(path.name for path in outside.iterdir()) == [name]
+
+
+def test_image_output_directory_accepts_a_normal_managed_folder(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    row = image_gen._save(cfg, png_ihdr(32, 32), {"prompt": "managed picture"})
+    assert image_gen.image_path(cfg, row["name"]) is not None
+    assert image_gen.gallery(cfg)[0]["name"] == row["name"]
+
+
+# -- transactional image saves ----------------------------------------------------
+
+
+def test_save_removes_partial_image_when_sidecar_commit_fails(tmp_path, monkeypatch):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    original_replace = image_gen.os.replace
+    calls = 0
+
+    def fail_second_replace(source, destination):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("simulated sidecar failure")
+        return original_replace(source, destination)
+
+    monkeypatch.setattr(image_gen.os, "replace", fail_second_replace)
+    with pytest.raises(image_gen.ImageGenError, match="could not be saved"):
+        image_gen._save(cfg, png_ihdr(32, 32), {"prompt": "atomic save"})
+    folder = image_gen.output_dir(cfg)
+    assert list(folder.glob("*.png")) == []
+    assert list(folder.glob("*.json")) == []
+    assert list(folder.glob(".*.part")) == []
+    assert list(folder.glob(".*.reserve")) == []
+
+
+def test_save_writes_picture_and_sidecar(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    row = image_gen._save(cfg, png_ihdr(32, 32), {"prompt": "atomic save"})
+    picture = image_gen.image_path(cfg, row["name"])
+    sidecar = image_gen.output_dir(cfg) / (row["name"][:-4] + ".json")
+    assert picture and picture.read_bytes() == png_ihdr(32, 32)
+    assert json.loads(sidecar.read_text(encoding="utf-8"))["prompt"] == "atomic save"
+
+
+def test_concurrent_image_saves_reserve_distinct_filenames(tmp_path, monkeypatch):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    candidate = "2026-12-21-120000-same-picture.png"
+    barrier = threading.Barrier(2)
+    real_open = Path.open
+
+    class FixedMoment:
+        @staticmethod
+        def strftime(_format):
+            return "2026-12-21-120000"
+
+    class FixedDateTime:
+        @staticmethod
+        def now():
+            return FixedMoment()
+
+    def synchronized_open(path, mode="r", *args, **kwargs):
+        if Path(path).name == f".{candidate}.reserve" and mode == "x":
+            barrier.wait(timeout=10)
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(image_gen, "datetime", FixedDateTime)
+    monkeypatch.setattr(Path, "open", synchronized_open)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rows = list(pool.map(
+            lambda _index: image_gen._save(cfg, png_ihdr(32, 32), {"prompt": "same picture"}),
+            range(2),
+        ))
+
+    names = {row["name"] for row in rows}
+    assert names == {candidate, "2026-12-21-120000-same-picture-2.png"}
+    assert len(image_gen.gallery(cfg)) == 2
+    assert list(image_gen.output_dir(cfg).glob(".*.reserve")) == []
+
+
+# -- bounded image-server responses -----------------------------------------------
+
+
+def test_image_response_rejects_excessive_content_length(monkeypatch):
+    monkeypatch.setattr(image_gen, "MAX_IMAGE_RESPONSE_BYTES", 64)
+    response = httpx.Response(200, headers={"content-length": "65"}, content=b"{}")
+    with pytest.raises(image_gen.ImageGenError, match="too large"):
+        asyncio.run(image_gen._read_image_response(response))
+
+
+def test_image_response_caps_streamed_bytes_without_content_length(monkeypatch):
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"x" * 40
+            yield b"y" * 25
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(image_gen, "MAX_IMAGE_RESPONSE_BYTES", 64)
+    response = httpx.Response(200, stream=Chunks())
+    with pytest.raises(image_gen.ImageGenError, match="too large"):
+        asyncio.run(image_gen._read_image_response(response))
+
+
+def test_image_response_accepts_a_bounded_png_and_rejects_bad_base64():
+    png = png_ihdr(32, 32)
+    body = json.dumps({"data": [{"b64_json": __import__("base64").b64encode(png).decode()}]})
+    response = httpx.Response(200, content=body)
+    assert asyncio.run(image_gen._read_image_response(response)) == png
+    malformed = httpx.Response(200, json={"data": [{"b64_json": "not base64!"}]})
+    with pytest.raises(image_gen.ImageGenError, match="invalid image response"):
+        asyncio.run(image_gen._read_image_response(malformed))
+
+
+# -- the engine and generating ----------------------------------------------------
+
+@pytest.fixture
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlink creation may require elevated Windows privileges")
+def test_gallery_does_not_follow_metadata_sidecar_symlinks(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    folder = image_gen.output_dir(cfg)
+    folder.mkdir(parents=True)
+    name = "2026-12-21-090000-safe-image.png"
+    (folder / name).write_bytes(png_ihdr(32, 32))
+    secret = tmp_path / "unrelated.json"
+    secret.write_text(json.dumps({"prompt": "unrelated private metadata", "seed": 123}), encoding="utf-8")
+    (folder / (name[:-4] + ".json")).symlink_to(secret)
+
+    rows = image_gen.gallery(cfg)
+    assert len(rows) == 1 and rows[0]["name"] == name
+    assert "prompt" not in rows[0] and "seed" not in rows[0]
+
+
+def test_gallery_still_reads_regular_metadata_sidecars(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    folder = image_gen.output_dir(cfg)
+    folder.mkdir(parents=True)
+    name = "2026-12-21-090001-image.png"
+    (folder / name).write_bytes(png_ihdr(32, 32))
+    (folder / (name[:-4] + ".json")).write_text(
+        json.dumps({"prompt": "ordinary image", "seed": 7, "ignored": "not returned"}), encoding="utf-8")
+
+    rows = image_gen.gallery(cfg)
+    assert rows == [{"name": name, "prompt": "ordinary image", "negative": None, "model": None,
+                     "width": None, "height": None, "seed": 7, "steps": None, "seconds": None,
+                     "created": None}]
+
+
+# -- routes and the chat tool -----------------------------------------------------
+
+@pytest.fixture
