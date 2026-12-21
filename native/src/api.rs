@@ -138,10 +138,20 @@ impl Api {
         response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())
     }
 
-    pub fn generate(&self, prompt: &str, size: Option<&str>) -> Result<Value, String> {
+    pub fn generate(&self, prompt: &str, size: Option<&str>, seed: Option<u32>, steps: Option<u32>,
+                    negative: Option<&str>) -> Result<Value, String> {
         let mut body = serde_json::json!({"prompt": prompt});
         if let Some(size) = size {
             body["size"] = Value::from(size);
+        }
+        if let Some(seed) = seed {
+            body["seed"] = Value::from(seed);
+        }
+        if let Some(steps) = steps {
+            body["steps"] = Value::from(steps);
+        }
+        if let Some(negative) = negative {
+            body["negative"] = Value::from(negative);
         }
         self.post("/images/generate", &body)
     }
