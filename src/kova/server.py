@@ -2506,6 +2506,8 @@ def create_app(
                     # been delivered; that makes overflow before the first event
                     # recoverable through the normal EventSource reconnect path.
                     yield _sse({"type": "ping"}, subscription.initial_event_id)
+                for frame in subscription.replay:
+                    yield _sse(frame.event, frame.event_id)
                 while True:
                     try:
                         frame = await asyncio.wait_for(queue.get(), keepalive)
