@@ -13,7 +13,7 @@
   const KEY = 'kova-thinking-animation';
   const ANIMATIONS = ['thunderstorm', 'orbit', 'collide', 'breathe', 'charge'];
   const VALUES = ['off', ...ANIMATIONS, 'random'];
-  const DEFAULT = 'thunderstorm';
+  const DEFAULT = 'random';
 
   let value = stored();
 

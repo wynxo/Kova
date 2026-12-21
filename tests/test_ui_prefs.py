@@ -148,8 +148,8 @@ def test_motion_preference_accepts_three_values(http):
 
 def test_thinking_animation_preference_is_shared(http):
     """#171: off, one named animation, or a different one each reply."""
-    assert http.get("/preferences").json()["thinking_animation"] == "thunderstorm", \
-        "the mark keeps the bolt until the reader chooses otherwise"
+    assert http.get("/preferences").json()["thinking_animation"] == "random", \
+        "a fresh install picks a different animation for each reply"
 
     for value in ("off", "orbit", "collide", "breathe", "charge", "random",
                   "thunderstorm"):

@@ -522,7 +522,7 @@
   ];
   const thinkingRadios = [];
   function thinkingMode() {
-    return window.KovaThinking ? window.KovaThinking.choice() : 'thunderstorm';
+    return window.KovaThinking ? window.KovaThinking.choice() : 'random';
   }
   function thinkingControl() {
     const group = element('div', 'settings-segmented');

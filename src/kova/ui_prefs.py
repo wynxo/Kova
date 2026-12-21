@@ -104,7 +104,7 @@ DEFAULTS: dict[str, Any] = {
     "radius": "default",
     "font": "inter",
     "motion": "full",
-    "thinking_animation": "thunderstorm",
+    "thinking_animation": "random",
     "chat_width": "theme",
     "avatars": "theme",
     "message_style": "theme",
