@@ -271,6 +271,10 @@ def test_image_model_removal_serializes_with_engine_use(http, monkeypatch):
             return {"model": "sd15"}
 
         def stop(self):
+            # The route must stop the active engine while holding the lock.
+            # App shutdown may call stop again after removal; that is a no-op.
+            if self.stopped:
+                return
             assert self.lock.held
             self.stopped = True
 
