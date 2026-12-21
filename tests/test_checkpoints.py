@@ -180,6 +180,21 @@ def test_blob_store_deduplicates_and_round_trips(tmp_path):
     assert [path for path in (tmp_path / "blobs").rglob("*") if path.is_file()] == [blobs._path(digest)]
 
 
+@pytest.mark.parametrize("digest", [
+    "../outside",
+    "../../etc/passwd",
+    "g" * 64,
+    "a" * 63,
+    "a" * 64 + "/extra",
+])
+def test_blob_store_rejects_invalid_digests_without_path_access(tmp_path, digest):
+    blobs = BlobStore(tmp_path / "blobs")
+    with pytest.raises(ValueError, match="Invalid checkpoint blob digest"):
+        blobs.get(digest)
+    assert not blobs.has(digest)
+    assert blobs.text(digest) is None
+
+
 def test_change_tracker_keeps_the_first_state_of_a_turn(tmp_path):
     root = tmp_path / "project"
     root.mkdir()
