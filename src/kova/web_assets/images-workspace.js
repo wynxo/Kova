@@ -363,6 +363,19 @@
       }
     }
 
+    async function loadStatus() {
+      const version = ++loadVersion;
+      try {
+        const next = await json(API);
+        if (closed || version !== loadVersion) return;
+        status = next;
+        renderModels();
+        syncDraw();
+      } catch (error) {
+        if (!closed && version === loadVersion) setNotice(error.message, 'error');
+      }
+    }
+
     async function load() {
       const version = ++loadVersion;
       refresh.disabled = true;
