@@ -75,7 +75,7 @@ def test_cpu_only_offers_only_the_small_models(tmp_path):
 
 
 def test_installed_models_reject_symlinked_weight_files(tmp_path, monkeypatch):
-    blobs = {"a.gguf": b"a" * 3000, "vae.safetensors": b"v" * 1000}
+    blobs = {"a.gguf": b"a" * 3000, "b.gguf": b"b" * 2000, "vae.safetensors": b"v" * 1000}
     model = tiny_models(blobs)[0]
     monkeypatch.setattr(image_gen, "CATALOG", (model,))
     cfg = load_config(tmp_path)
