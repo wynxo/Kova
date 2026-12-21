@@ -229,6 +229,24 @@ def test_remote_image_server_accepts_plain_generation_without_local_options(engi
 
 
 @posix_only
+@pytest.mark.parametrize("steps", [1, 60])
+def test_local_generation_keeps_seed_zero_and_step_boundaries(engine_home, steps):
+    cfg, log = engine_home
+    engine = image_gen.ImageEngine(cfg)
+    try:
+        result = asyncio.run(image_gen.generate(cfg, engine, "A red fox", seed=0, steps=steps))
+    finally:
+        engine.stop()
+
+    assert result["seed"] == 0 and result["steps"] == steps
+    request = json.loads(log.read_text().splitlines()[0])
+    encoded = request["body"]["prompt"].split("<sd_cpp_extra_args>")[1].split("</sd_cpp_extra_args>")[0]
+    options = json.loads(encoded)
+    assert options["seed"] == 0
+    assert options["sample_params"] == {"sample_steps": steps}
+
+
+@posix_only
 def test_sizes_and_prompts_are_checked(engine_home):
     cfg, _ = engine_home
     engine = image_gen.ImageEngine(cfg)
