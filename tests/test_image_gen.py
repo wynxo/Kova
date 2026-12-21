@@ -71,6 +71,54 @@ def test_cpu_only_offers_only_the_small_models(tmp_path):
     assert "processor" in rows["sdxs-512"]["reason"]
 
 
+# -- managed model paths ---------------------------------------------------------
+
+
+def test_installed_models_reject_symlinked_weight_files(tmp_path, monkeypatch):
+    blobs = {"a.gguf": b"a" * 3000, "vae.safetensors": b"v" * 1000}
+    model = tiny_models(blobs)[0]
+    monkeypatch.setattr(image_gen, "CATALOG", (model,))
+    cfg = load_config(tmp_path)
+    folder = image_gen.models_dir(cfg)
+    folder.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for _, artifact in model.files:
+        target = outside / artifact.name
+        target.write_bytes(blobs[artifact.name])
+        (folder / artifact.name).symlink_to(target)
+    monkeypatch.setattr(image_gen, "_state", lambda config: {"verified": ["one"]})
+
+    assert image_gen.installed_models(cfg) == []
+    with pytest.raises(image_gen.ImageGenError, match="not a regular file"):
+        image_gen.ImageEngine(cfg).command(tmp_path / "sd-server", model, 1234)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
+@pytest.mark.parametrize("symlink_component", ["images", "models"])
+def test_installed_models_reject_symlinked_managed_directories(tmp_path, monkeypatch, symlink_component):
+    blobs = {"a.gguf": b"a" * 3000, "vae.safetensors": b"v" * 1000}
+    model = tiny_models(blobs)[0]
+    monkeypatch.setattr(image_gen, "CATALOG", (model,))
+    cfg = load_config(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    external_models = outside / "models"
+    external_models.mkdir()
+    for _, artifact in model.files:
+        (external_models / artifact.name).write_bytes(blobs[artifact.name])
+    if symlink_component == "images":
+        image_gen.root(cfg).symlink_to(outside, target_is_directory=True)
+    else:
+        image_gen.root(cfg).mkdir()
+        image_gen.models_dir(cfg).symlink_to(external_models, target_is_directory=True)
+    monkeypatch.setattr(image_gen, "_state", lambda config: {"verified": ["one"]})
+
+    assert image_gen.installed_models(cfg) == []
+    with pytest.raises(image_gen.ImageGenError, match="managed image-model directory is unsafe"):
+        list(asyncio.run(drain(image_gen.install_model(cfg, "one", profile(8)))))
+
+
 # -- downloads -------------------------------------------------------------------
 
 def tiny_models(blobs: dict[str, bytes]):
