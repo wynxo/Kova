@@ -627,6 +627,55 @@ def test_a_fresh_app_knows_its_events_keepalive(tmp_path):
     assert app.state.events_keepalive == EVENTS_KEEPALIVE
 
 
+def test_events_route_replays_after_last_event_id(server, monkeypatch):
+    client, headers, *_ = server
+    bus = client.app.state.bus
+    cursor = bus.publish({"type": "reminder", "text": "already delivered"})
+    next_id = bus.publish({"type": "reminder", "text": "missed reminder"})
+    requested = []
+    subscribe = bus.subscribe
+
+    def finite_subscription(last_event_id=None):
+        subscription = subscribe(last_event_id)
+        requested.append(last_event_id)
+        # Make the normally persistent SSE response finite for TestClient.
+        subscription.queue.put_nowait(None)
+        return subscription
+
+    monkeypatch.setattr(bus, "subscribe", finite_subscription)
+    response = client.get("/events", headers={**headers, "Last-Event-ID": cursor})
+
+    assert response.status_code == 200
+    assert requested == [cursor]
+    assert f"id: {cursor}\nevent: ping" in response.text
+    assert f"id: {next_id}\nevent: reminder" in response.text
+    assert '"text": "missed reminder"' in response.text
+    assert '"text": "already delivered"' not in response.text
+
+
+def test_events_route_accepts_query_cursor_for_replacement_eventsource(server, monkeypatch):
+    client, headers, *_ = server
+    bus = client.app.state.bus
+    cursor = bus.publish({"type": "reminder", "text": "old"})
+    next_id = bus.publish({"type": "reminder", "text": "new"})
+    requested = []
+    subscribe = bus.subscribe
+
+    def finite_subscription(last_event_id=None):
+        subscription = subscribe(last_event_id)
+        requested.append(last_event_id)
+        subscription.queue.put_nowait(None)
+        return subscription
+
+    monkeypatch.setattr(bus, "subscribe", finite_subscription)
+    response = client.get(f"/events?after={cursor}", headers=headers)
+
+    assert response.status_code == 200
+    assert requested == [cursor]
+    assert f"id: {next_id}\nevent: reminder" in response.text
+    assert '"text": "new"' in response.text
+
+
 def test_events_stream_pings_so_a_dead_stream_can_be_noticed(tmp_path):
     """/events pings at once and on every quiet keepalive interval (#93)."""
     import socket
