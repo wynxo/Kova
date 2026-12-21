@@ -694,3 +694,48 @@ async def test_install_engine_reuses_bundle_only_when_completion_marker_matches(
 
     assert (destination / 'llama-server').read_text(encoding='utf-8') == 'verified binary'
 
+
+
+
+async def test_resumable_stream_support_requires_the_pinned_managed_build(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from kova import managed_engine
+
+    cfg = config.load_config(tmp_path)
+    entry = SimpleNamespace(
+        provider='managed-qwen3-4b-gpu',
+        base_url='http://127.0.0.1:12345/v1',
+        _provider=SimpleNamespace(api_key='test-key'),
+    )
+    monkeypatch.setattr(managed_engine, '_resumable_runtime_identity', lambda *_: True)
+
+    async def verify(build_info):
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
+            'build_info': build_info,
+            'is_sleeping': False,
+        }))
+        return await managed_engine.resumable_streaming_supported(cfg, entry, transport=transport)
+
+    assert await verify(managed_engine.downloads.RELEASE + '-abcdef') is True
+    assert await verify('b00000-abcdef') is False
+
+
+async def test_resumable_stream_support_refuses_non_loopback_destinations(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from kova import managed_engine
+
+    cfg = config.load_config(tmp_path)
+    entry = SimpleNamespace(
+        provider='managed-qwen3-4b-gpu',
+        base_url='https://provider.example/v1',
+        _provider=SimpleNamespace(api_key='test-key'),
+    )
+    monkeypatch.setattr(managed_engine, '_resumable_runtime_identity', lambda *_: True)
+    calls = []
+    transport = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(200, json={
+        'build_info': managed_engine.downloads.RELEASE + '-abcdef',
+        'is_sleeping': False,
+    }))
+
+    assert await managed_engine.resumable_streaming_supported(cfg, entry, transport=transport) is False
+    assert calls == []
