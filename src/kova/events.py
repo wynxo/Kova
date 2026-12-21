@@ -141,7 +141,11 @@ class EventBus:
             self._subscribers.append(queue)
             return EventSubscription(queue, initial_id, replay, replay_gap)
 
-    def unsubscribe(self, queue: asyncio.Queue[EventEnvelope | None]) -> None:
+    def unsubscribe(self, queue: asyncio.Queue[EventEnvelope | None] | EventSubscription) -> None:
+        # Before replay metadata existed, subscribe() returned the queue itself.
+        # Accept both forms so existing in-process callers keep working.
+        if isinstance(queue, EventSubscription):
+            queue = queue.queue
         with self._lock:
             try:
                 self._subscribers.remove(queue)

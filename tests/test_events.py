@@ -150,13 +150,16 @@ def test_event_bus_rejects_invalid_queue_and_replay_sizes():
         EventBus(replay_size=0)
 
 
-def test_unsubscribe_stops_delivery_and_unknown_queue_is_safe():
+def test_unsubscribe_stops_delivery_for_legacy_and_explicit_queue_handles():
     bus = EventBus()
-    subscription = bus.subscribe()
-    bus.unsubscribe(subscription.queue)
+    legacy_handle = bus.subscribe()
+    queue_handle = bus.subscribe()
+    bus.unsubscribe(legacy_handle)
+    bus.unsubscribe(queue_handle.queue)
     bus.unsubscribe(asyncio.Queue())
     bus.publish({"a": 1})
-    assert subscription.queue.empty()
+    assert legacy_handle.queue.empty()
+    assert queue_handle.queue.empty()
 
 
 def test_shutdown_sentinel_closes_subscribers_without_entering_replay_history():
