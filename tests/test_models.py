@@ -201,6 +201,52 @@ async def test_raw_sse_reader_tracks_complete_frames_across_fragmented_crlf_chun
     assert cursor[0] == len(wire)
 
 
+async def test_raw_sse_reader_supports_cr_only_and_bom_across_chunk_boundaries():
+    from kova.models import _iter_raw_sse_data
+
+    first = b'\\xef\\xbb\\xbfdata: {"choices":[]}'
+    terminal = b'data: [DONE]'
+    wire = first + b'\\r\\r' + terminal + b'\\r\\r'
+
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            # Split immediately after CR so the parser must wait to determine
+            # whether the byte begins CRLF or is a complete bare-CR ending.
+            for chunk in (first + b'\\r', b'\\r' + terminal + b'\\r', b'\\r'):
+                yield chunk
+
+        async def aclose(self):
+            pass
+
+    response = httpx.Response(200, stream=Chunks())
+    cursor = [0]
+    values = [value async for value in _iter_raw_sse_data(response, cursor)]
+
+    assert values == ['{"choices":[]}', '[DONE]']
+    assert cursor[0] == len(wire)
+
+
+async def test_raw_sse_reader_accepts_mixed_line_endings():
+    from kova.models import _iter_raw_sse_data
+
+    wire = b'data: first\\r\\n\\ndata: second\\r\\r'
+
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield wire[:13]
+            yield wire[13:]
+
+        async def aclose(self):
+            pass
+
+    response = httpx.Response(200, stream=Chunks())
+    cursor = [0]
+    values = [value async for value in _iter_raw_sse_data(response, cursor)]
+
+    assert values == ['first', 'second']
+    assert cursor[0] == len(wire)
+
+
 async def test_raw_sse_reader_does_not_advance_past_an_incomplete_frame():
     from kova.models import _iter_raw_sse_data
 

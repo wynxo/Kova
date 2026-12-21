@@ -66,9 +66,45 @@ class ThinkSplitter:
         return result
 
 
+def _sse_line_ending_size(data: bytearray, index: int, *, final: bool = False) -> int | None:
+    """Return one SSE line ending's raw size; None means a trailing CR needs another chunk."""
+    if data[index] == 10:  # LF
+        return 1
+    if data[index] != 13:  # not a line ending
+        return 0
+    if index + 1 == len(data):
+        return 1 if final else None
+    return 2 if data[index + 1] == 10 else 1  # CRLF or bare CR
+
+
+def _find_sse_frame_delimiter(data: bytearray, *, final: bool = False) -> tuple[int, int] | None:
+    """Find a blank line made from any two valid SSE line endings."""
+    index = 0
+    while index < len(data):
+        first_size = _sse_line_ending_size(data, index, final=final)
+        if first_size is None:
+            return None
+        if first_size == 0:
+            index += 1
+            continue
+        second_index = index + first_size
+        if second_index >= len(data):
+            return None
+        second_size = _sse_line_ending_size(data, second_index, final=final)
+        if second_size is None:
+            return None
+        if second_size:
+            return index, first_size + second_size
+        index = second_index
+    return None
+
+
 def _sse_frame_data(frame: bytes) -> str | None:
     """Extract the data fields from one complete raw SSE frame."""
-    lines = frame.replace(b'\r\n', b'\n').replace(b'\r', b'\n').split(b'\n')
+    # The event-stream format permits a UTF-8 BOM at the start of the stream.
+    if frame.startswith(b'\\xef\\xbb\\xbf'):
+        frame = frame[3:]
+    lines = frame.replace(b'\\r\\n', b'\\n').replace(b'\\r', b'\\n').split(b'\\n')
     values: list[bytes] = []
     for line in lines:
         if not line.startswith(b'data:'):
@@ -79,30 +115,46 @@ def _sse_frame_data(frame: bytes) -> str | None:
         values.append(value)
     if not values:
         return None
-    return b'\n'.join(values).decode('utf-8', errors='replace')
+    return b'\\n'.join(values).decode('utf-8', errors='replace')
 
 
 async def _iter_raw_sse_data(response: httpx.Response, cursor: list[int]) -> AsyncIterator[str]:
-    """Yield complete SSE data frames and advance a raw-byte replay cursor."""
+    """Yield complete SSE data frames and advance a raw-byte replay cursor.
+
+    LF, CRLF and CR are all valid SSE line endings. A CR at the end of a
+    network chunk is held until the next chunk clarifies whether it is CRLF.
+    """
     pending = bytearray()
     async for chunk in response.aiter_raw():
         if not chunk:
             continue
         pending.extend(chunk)
         while True:
-            lf = pending.find(b'\n\n')
-            crlf = pending.find(b'\r\n\r\n')
-            candidates = [(index, size) for index, size in ((lf, 2), (crlf, 4)) if index >= 0]
-            if not candidates:
+            delimiter = _find_sse_frame_delimiter(pending)
+            if delimiter is None:
                 break
-            index, delimiter_size = min(candidates, key=lambda item: item[0])
-            frame = bytes(pending[:index])
+            index, delimiter_size = delimiter
             consumed = index + delimiter_size
+            frame = bytes(pending[:index])
             del pending[:consumed]
             cursor[0] += consumed
             data = _sse_frame_data(frame)
             if data is not None:
                 yield data
+
+    # At EOF a final CR is unambiguously a bare-CR line ending.
+    while True:
+        delimiter = _find_sse_frame_delimiter(pending, final=True)
+        if delimiter is None:
+            break
+        index, delimiter_size = delimiter
+        consumed = index + delimiter_size
+        frame = bytes(pending[:index])
+        del pending[:consumed]
+        cursor[0] += consumed
+        data = _sse_frame_data(frame)
+        if data is not None:
+            yield data
 
 
 async def _iter_line_sse_data(response: httpx.Response) -> AsyncIterator[str]:
