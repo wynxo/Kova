@@ -754,9 +754,6 @@ def test_image_response_accepts_a_bounded_png_and_rejects_bad_base64():
 
 # -- the engine and generating ----------------------------------------------------
 
-@pytest.fixture
-
-
 @pytest.mark.skipif(os.name == "nt", reason="symlink creation may require elevated Windows privileges")
 def test_gallery_does_not_follow_metadata_sidecar_symlinks(tmp_path):
     cfg = load_config(tmp_path)
