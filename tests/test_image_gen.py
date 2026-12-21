@@ -12,7 +12,9 @@ import json
 import os
 import re
 import stat
+import struct
 import sys
+import zlib
 from dataclasses import replace
 from pathlib import Path
 
@@ -33,6 +35,45 @@ posix_only = pytest.mark.skipif(os.name == "nt", reason="the stand-in engine is 
 
 def profile(vram=None, ram=16, disk=200):
     return {"vram_bytes": vram and vram * GIB, "ram_bytes": ram * GIB, "free_disk": disk * GIB}
+
+
+def png_ihdr(width: int, height: int) -> bytes:
+    data = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    chunk = b"IHDR" + data
+    return image_gen.PNG_MAGIC + struct.pack(">I", 13) + chunk + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
+
+
+# -- PNG dimensions ---------------------------------------------------------------
+
+
+def test_png_dimensions_accepts_valid_bounded_ihdr():
+    assert image_gen._png_dimensions(png_ihdr(1024, 768)) == (1024, 768)
+    assert image_gen._png_dimensions(png_ihdr(8192, 1)) == (8192, 1)
+
+
+@pytest.mark.parametrize("width,height", [
+    (0, 1), (1, 0), (8193, 1), (1, 8193), (8192, 8192), (10_000_000, 1),
+])
+def test_png_dimensions_rejects_oversized_or_invalid_dimensions(width, height):
+    assert image_gen._png_dimensions(png_ihdr(width, height)) is None
+
+
+def test_png_dimensions_rejects_missing_truncated_or_corrupt_ihdr():
+    valid = png_ihdr(64, 64)
+    assert image_gen._png_dimensions(image_gen.PNG_MAGIC) is None
+    assert image_gen._png_dimensions(valid[:30]) is None
+    corrupt_crc = valid[:-1] + bytes([valid[-1] ^ 0xFF])
+    assert image_gen._png_dimensions(corrupt_crc) is None
+    wrong_chunk = valid[:12] + b"JHDR" + valid[16:]
+    assert image_gen._png_dimensions(wrong_chunk) is None
+
+
+def test_save_rejects_png_with_excessive_dimensions_before_creating_gallery(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    with pytest.raises(image_gen.ImageGenError, match="supported dimensions"):
+        image_gen._save(cfg, png_ihdr(9000, 9000), {"prompt": "too large"})
+    assert not image_gen.output_dir(cfg).exists()
 
 
 # -- the catalog and fit ----------------------------------------------------------
