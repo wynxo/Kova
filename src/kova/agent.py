@@ -1127,6 +1127,14 @@ class Agent:
                                     if tracker is not None:
                                         # Remember the file as it is now, before the write lands.
                                         await asyncio.to_thread(tracker.note, prepared[0])
+                                    preview = await asyncio.to_thread(files.preview, name, args, prepared)
+                                    if preview:
+                                        yield {'type': 'file_edit_staged', 'id': call['id'],
+                                               'path': args.get('path', ''), 'operation': name,
+                                               'phase': 'staged', 'diff': preview}
+                                    yield {'type': 'file_edit_started', 'id': call['id'],
+                                           'path': args.get('path', ''), 'operation': name,
+                                           'phase': 'applying'}
                                 if name == 'run_command' and tools[name].stream is not None:
                                     output_queue = asyncio.Queue(maxsize=32)
                                     async def emit_output(stream, chunk):
@@ -1212,14 +1220,23 @@ class Agent:
                                 pass
                         event = {'type': 'tool_result', 'id': call['id'], 'name': name, 'ok': ok,
                                  'summary': result[:200], 'output': display_output}
-                        if ok and tracker is not None and name in {'write_file', 'edit_file'}:
-                            # A presentation failure must never fail a successful write.
-                            try:
-                                change = await asyncio.to_thread(tracker.diff_for, args.get('path', ''))
-                                if change is not None:
-                                    event['file_change'] = change
-                            except Exception:
-                                pass
+                        if name in {'write_file', 'edit_file'}:
+                            if ok:
+                                if tracker is not None:
+                                    # A presentation failure must never fail a successful write.
+                                    try:
+                                        change = await asyncio.to_thread(tracker.diff_for, args.get('path', ''))
+                                        if change is not None:
+                                            event['file_change'] = change
+                                    except Exception:
+                                        pass
+                                yield {'type': 'file_edit_completed', 'id': call['id'],
+                                       'path': args.get('path', ''), 'operation': name,
+                                       'phase': 'applied', 'file_change': event.get('file_change')}
+                            else:
+                                yield {'type': 'file_edit_failed', 'id': call['id'],
+                                       'path': args.get('path', ''), 'operation': name,
+                                       'phase': 'failed', 'message': result[:300]}
                         yield event
         except ModelError as exc:
             review = await self._review(chat_id, cwd, tracker, derive_title(text, 60))
