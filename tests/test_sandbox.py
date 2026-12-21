@@ -192,7 +192,7 @@ async def test_launcher_setup_failure_does_not_run_command(tmp_path, monkeypatch
 async def test_explicit_approval_keeps_the_legacy_sandbox(monkeypatch, tmp_path):
     calls = []
 
-    async def fake_run_command(command, cwd, timeout=60, sandboxed=False, strict_sandbox=False):
+    async def fake_run_command(command, cwd, timeout=60, sandboxed=False, strict_sandbox=False, on_output=None):
         calls.append((sandboxed, strict_sandbox))
         return {"ok": True}
 
