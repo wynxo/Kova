@@ -130,7 +130,7 @@ const sandbox = {
       // Palette toggles (#183) read the same lists their panels do.
       '/mcp': [{name: 'github', transport: 'stdio', state: 'connected', enabled: true,
                 tools: [{name: 'search', enabled: true}, {name: 'issue', enabled: false}]}],
-      '/extensions/plugins': [{name: 'notes', version: '1.2.0', enabled: false, description: 'Notes helpers'}],
+      '/extensions/plugins': [{name: 'notes', version: '1.2.0', enabled: false, description: 'Notes helpers', author: 'Kova', source: 'catalog:notes', mcp: [], skills: [], commands: [], permissions: []}],
       '/extensions/skills': [],
       '/extensions/catalog': {source: 'bundled', bundled: true, warning: null, entries: [
         {name: 'image-tools', kind: 'plugin', version: '0.1.0', description: 'Generate images with a configured backend.',
