@@ -51,6 +51,10 @@ pub struct Images {
     pub thumbs: HashMap<String, Pixels>,
     pub prompt: TextEdit,
     pub shape: Shape,
+    pub advanced: bool,
+    pub seed: TextEdit,
+    pub steps: TextEdit,
+    pub negative: TextEdit,
     pub drawing: bool,
     pub error: Option<String>,
     /// A model downloading: id, bytes done, bytes in all.
@@ -113,15 +117,52 @@ pub fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     Some((info.width, info.height, rgba))
 }
 
+fn generation_options(images: &Images) -> Result<(Option<u32>, Option<u32>, Option<String>), String> {
+    let seed_text = images.seed.text.trim();
+    let seed = if seed_text.is_empty() {
+        None
+    } else {
+        let value = seed_text.parse::<u32>().map_err(|_| "Seed must be a whole number from 0 to 2147483647.".to_string())?;
+        if value > 2_147_483_647 {
+            return Err("Seed must be a whole number from 0 to 2147483647.".into());
+        }
+        Some(value)
+    };
+
+    let steps_text = images.steps.text.trim();
+    let steps = if steps_text.is_empty() {
+        None
+    } else {
+        let value = steps_text.parse::<u32>().map_err(|_| "Steps must be a whole number from 1 to 60.".to_string())?;
+        if !(1..=60).contains(&value) {
+            return Err("Steps must be a whole number from 1 to 60.".into());
+        }
+        Some(value)
+    };
+
+    let negative = images.negative.text.trim();
+    if negative.chars().count() > 2_000 {
+        return Err("Keep the negative prompt under 2000 characters.".into());
+    }
+    Ok((seed, steps, (!negative.is_empty()).then(|| negative.to_owned())))
+}
+
 fn generate(s: &mut State) {
     let prompt = s.images.prompt.text.trim().to_owned();
     if prompt.is_empty() || s.images.drawing {
         return;
     }
+    let (seed, steps, negative) = match generation_options(&s.images) {
+        Ok(options) => options,
+        Err(why) => {
+            s.images.error = Some(why);
+            return;
+        }
+    };
     let size = s.images.shape.size(&active_sizes(s));
     s.images.drawing = true;
     s.images.error = None;
-    crate::call(s, move |api| api.generate(&prompt, size.as_deref()), |s, result| {
+    crate::call(s, move |api| api.generate(&prompt, size.as_deref(), seed, steps, negative.as_deref()), |s, result| {
         s.images.drawing = false;
         match result {
             Ok(row) => {
@@ -279,11 +320,35 @@ fn composer(s: &State) -> El {
     } else {
         format!("Drawing with {}. Press Enter to draw.", model_name(s, active))
     };
+    let advanced_toggle = row().key("images-advanced-toggle").h(30.0).px(10.0).center_y().radius(9.0)
+        .hover_fill(ca(0xffffff, 0.05)).press_scale(0.98).role("button").label("Advanced generation settings").focusable(true)
+        .on_press(|s: &mut State| s.images.advanced = !s.images.advanced)
+        .child(t(if s.images.advanced { "Hide advanced settings" } else { "Advanced settings" }, 12.5, 560.0, MUTED));
     let mut card = col().key("composer").w_full().gap(14.0).padding(18.0).radius(22.0).fill(c(SURFACE)).border(1.0, hair())
         .child(row().w_full().min_h(52.0).px(6.0).center_y().child(input))
         .child(row().w_full().center_y().gap(12.0).child(shapes).child(spacer())
             .child(t(note, 12.5, 480.0, FAINT).max_w(520.0).wrap())
-            .child(button));
+            .child(button))
+        .child(advanced_toggle);
+    if s.images.advanced {
+        let negative = text_input(&s.images.negative, TextStyle::new(13.0, 430.0)).key("images-negative")
+            .label("Negative prompt").placeholder("Things to avoid (optional)", c(FAINT))
+            .color(c(TEXT)).grow(1.0)
+            .on_edit(|s: &mut State| &mut s.images.negative);
+        let seed = text_input(&s.images.seed, TextStyle::new(13.0, 430.0)).key("images-seed")
+            .label("Seed").placeholder("Random", c(FAINT))
+            .color(c(TEXT)).grow(1.0)
+            .on_edit(|s: &mut State| &mut s.images.seed);
+        let steps = text_input(&s.images.steps, TextStyle::new(13.0, 430.0)).key("images-steps")
+            .label("Steps").placeholder("Model default", c(FAINT))
+            .color(c(TEXT)).grow(1.0)
+            .on_edit(|s: &mut State| &mut s.images.steps);
+        card = card
+            .child(col().w_full().gap(8.0)
+                .child(ta("Fine-tune the local generation. Leave fields blank to use the model defaults.", 12.0, 430.0, MUTED, 1.0))
+                .child(negative)
+                .child(row().w_full().gap(12.0).child(seed).child(steps)));
+    }
     if let Some(why) = &s.images.error {
         card = card.child(t(why.clone(), 13.0, 520.0, DANGER).w_full().wrap());
     }
@@ -437,4 +502,43 @@ fn viewer(s: &State, name: &str) -> El {
     el().key("viewer-backdrop").absolute(0.0, 0.0).w_full().h_full().center()
         .fill(ca(0x000000, 0.6)).backdrop_blur(18.0)
         .child(panel)
+}
+
+#[cfg(test)]
+mod advanced_options_tests {
+    use super::{generation_options, Images};
+    use rune::TextEdit;
+
+    #[test]
+    fn blank_fields_leave_engine_defaults_untouched() {
+        let images = Images::default();
+        assert_eq!(generation_options(&images).unwrap(), (None, None, None));
+    }
+
+    #[test]
+    fn zero_seed_and_valid_steps_are_preserved() {
+        let mut images = Images::default();
+        images.seed = TextEdit::new("0");
+        images.steps = TextEdit::new("60");
+        images.negative = TextEdit::new("blurry, distorted text");
+        assert_eq!(generation_options(&images).unwrap(),
+                   (Some(0), Some(60), Some("blurry, distorted text".into())));
+    }
+
+    #[test]
+    fn invalid_seed_and_steps_are_refused() {
+        let mut images = Images::default();
+        images.seed = TextEdit::new("2147483648");
+        assert!(generation_options(&images).unwrap_err().contains("Seed"));
+        images.seed = TextEdit::new("");
+        images.steps = TextEdit::new("0");
+        assert!(generation_options(&images).unwrap_err().contains("Steps"));
+    }
+
+    #[test]
+    fn negative_prompt_is_bounded_by_characters() {
+        let mut images = Images::default();
+        images.negative = TextEdit::new(&"é".repeat(2_001));
+        assert!(generation_options(&images).unwrap_err().contains("negative prompt"));
+    }
 }
