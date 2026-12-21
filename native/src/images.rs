@@ -484,8 +484,8 @@ mod backend_tests {
         });
         assert!(configured_server(Some(&status)));
         assert!(can_draw_available(Some(&status), false, "a fox in a forest"));
-        assert!(!can_draw(Some(&status), false, "   "));
-        assert!(!can_draw(Some(&status), true, "a fox in a forest"));
+        assert!(!can_draw_available(Some(&status), false, "   "));
+        assert!(!can_draw_available(Some(&status), true, "a fox in a forest"));
     }
 
     #[test]
@@ -493,9 +493,9 @@ mod backend_tests {
         let no_model = json!({"active": null, "engine": {"ready": true, "source": "managed"}});
         let active = json!({"active": "sd15", "engine": {"ready": true, "source": "managed"}});
         let unavailable = json!({"active": "sd15", "engine": {"ready": false, "source": "managed"}});
-        assert!(!can_draw(Some(&no_model), false, "fox"));
-        assert!(can_draw(Some(&active), false, "fox"));
-        assert!(!can_draw(Some(&unavailable), false, "fox"));
+        assert!(!can_draw_available(Some(&no_model), false, "fox"));
+        assert!(can_draw_available(Some(&active), false, "fox"));
+        assert!(!can_draw_available(Some(&unavailable), false, "fox"));
     }
 
     #[test]
