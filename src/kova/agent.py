@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import time
 import unicodedata
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import aclosing
@@ -55,6 +56,9 @@ Never say you are a different assistant or made by another company. You are Kova
 }
 
 _WEB_TOOLS = ("web_search", "web_fetch")
+# Keep live tool-call previews fluid without sending a full cumulative JSON
+# snapshot for every token-sized provider frame.
+TOOL_PREVIEW_INTERVAL = 0.05
 #: The tools that write notes; a bot without its own scope never gets them.
 MEMORY_WRITE_TOOLS = ("memory_add", "memory_patch", "memory_remove", "memory_save")
 
@@ -886,6 +890,7 @@ class Agent:
 
                 content: list[str] = []
                 calls: list[dict] = []
+                preview_sent: dict[int, tuple[float, str, str, str]] = {}
                 round_schemas = schemas if step < last_round else None
                 meter.start_round()
                 async for event in client.stream(messages, round_schemas):
@@ -901,8 +906,28 @@ class Agent:
                         yield {'type': 'privacy', **event.privacy}
                     elif event.type == 'tool_call_delta' and event.tool_call is not None and step < last_round:
                         meter.output()
-                        yield {'type': 'tool_call_delta', **event.tool_call}
+                        preview = event.tool_call
+                        index = preview.get('index')
+                        snapshot = (str(preview.get('id') or ''), str(preview.get('name') or ''),
+                                    str(preview.get('arguments') or ''))
+                        now = time.monotonic()
+                        previous = preview_sent.get(index) if type(index) is int else None
+                        if previous is None or now - previous[0] >= TOOL_PREVIEW_INTERVAL:
+                            yield {'type': 'tool_call_delta', **preview}
+                            if type(index) is int:
+                                preview_sent[index] = (now, *snapshot)
                     elif event.type == 'tool_call' and event.tool_call is not None and step < last_round:
+                        # Always send the final cumulative snapshot if the last
+                        # provider fragments were coalesced. The UI can then
+                        # reconcile a complete draft immediately before execution.
+                        preview = event.tool_call
+                        index = preview.get('index')
+                        snapshot = (str(preview.get('id') or ''), str(preview.get('name') or ''),
+                                    str(preview.get('arguments') or ''))
+                        previous = preview_sent.get(index) if type(index) is int else None
+                        if previous is not None and snapshot != previous[1:]:
+                            yield {'type': 'tool_call_delta', **preview}
+                            preview_sent[index] = (time.monotonic(), *snapshot)
                         meter.count(event.tool_call.get('arguments') or '')
                         calls.append(event.tool_call)
                 meter.end_round([messages, round_schemas] if round_schemas else messages)
