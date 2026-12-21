@@ -10,6 +10,7 @@ from kova.checkpoints import BlobStore, ChangeTracker, apply_restore, preview, r
 from kova.client import KovaClient, KovaError
 from kova.config import ensure_token, load_config
 from kova.server import create_app
+from kova.tools.core import FileSession
 from tests.fake_model import FakeModel, text, tool
 
 
@@ -276,3 +277,77 @@ def test_live_diff_is_tracked_and_turn_to_date(tmp_path):
     assert tracker.diff_for("../outside.txt") is None
     target.unlink()
     assert tracker.diff_for("example.txt")["status"] == "deleted"
+
+
+
+def test_file_session_preview_is_bounded_and_never_writes(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    target = root / "notes.txt"
+    target.write_text("before\n")
+    files = FileSession(root)
+    prepared = files.prepare("edit_file", {"path": "notes.txt"})
+    diff = files.preview("edit_file", {
+        "path": "notes.txt", "old_text": "before", "new_text": "after"
+    }, prepared)
+    assert diff and "-before" in diff and "+after" in diff
+    assert target.read_text() == "before\n", "preview must not apply the proposed edit"
+    assert files.preview("edit_file", {
+        "path": "notes.txt", "old_text": "missing", "new_text": "after"
+    }, prepared) is None
+
+
+def test_file_session_preview_handles_new_files_and_rejects_ambiguous_edits(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    files = FileSession(root)
+    new_file = root / "new.txt"
+    prepared = files.prepare("write_file", {"path": "new.txt"})
+    diff = files.preview("write_file", {"path": "new.txt", "content": "hello\n"}, prepared)
+    assert diff and "b/new.txt" in diff and "+hello" in diff
+    assert not new_file.exists(), "previewing a new file must not create it"
+
+    target = root / "repeated.txt"
+    target.write_text("same\nsame\n")
+    repeated = files.prepare("edit_file", {"path": "repeated.txt"})
+    assert files.preview("edit_file", {
+        "path": "repeated.txt", "old_text": "same", "new_text": "changed"
+    }, repeated) is None, "ambiguous single replacements must not show a misleading diff"
+
+
+def test_file_session_preview_skips_binary_and_oversized_files(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    files = FileSession(root)
+    binary = root / "binary.dat"
+    binary.write_bytes(b"header\x00payload")
+    prepared = files.prepare("write_file", {"path": "binary.dat"})
+    assert files.preview("write_file", {"path": "binary.dat", "content": "text"}, prepared) is None
+
+    large = root / "large.txt"
+    large.write_bytes(b"x" * 200_001)
+    prepared = files.prepare("write_file", {"path": "large.txt"})
+    assert files.preview("write_file", {"path": "large.txt", "content": "text"}, prepared) is None
+
+
+def test_file_edit_stream_orders_preview_apply_and_final_diff(server):
+    client, cfg, app, project = server
+    chat = client.create_chat(cwd=str(project), permission="auto")
+    target = project / "notes.txt"
+    original = target.read_text(encoding="utf-8")
+    events = stream(client, app, chat["id"], "change the notes", [
+        tool("edit_file", {"path": "notes.txt", "old_text": "one", "new_text": "ONE"}),
+        text("Done"),
+    ])
+
+    staged = next(i for i, event in enumerate(events) if event["type"] == "file_edit_staged")
+    applying = next(i for i, event in enumerate(events) if event["type"] == "file_edit_started")
+    completed = next(i for i, event in enumerate(events) if event["type"] == "file_edit_completed")
+    result = next(i for i, event in enumerate(events) if event["type"] == "tool_result")
+    assert staged < applying < completed < result
+    assert "-one" in events[staged]["diff"] and "+ONE" in events[staged]["diff"]
+    assert events[staged]["phase"] == "staged"
+    assert events[applying]["phase"] == "applying"
+    assert events[completed]["phase"] == "applied"
+    assert events[completed]["file_change"]["path"] == "notes.txt"
+    assert target.read_text(encoding="utf-8") != original
