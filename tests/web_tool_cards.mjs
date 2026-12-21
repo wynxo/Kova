@@ -142,12 +142,12 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'staged', diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n+new'});
   assert.match(write.body.textContent, /Preview — not applied/);
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applying'});
-  assert.match(write.title.textContent, /Writing src\\/demo.py/);
+  assert.ok(write.title.textContent.includes('Writing src/demo.py'));
   const beforeDiffs = diffs;
   const fileChange = {path: 'src/demo.py', status: 'modified',
     diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n@@ -1 +1 @@\\n-old\\n+new'};
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applied', file_change: fileChange});
-  assert.match(write.title.textContent, /Saved src\\/demo.py/);
+  assert.ok(write.title.textContent.includes('Saved src/demo.py'));
   assert.doesNotMatch(write.body.textContent, /Preview — not applied/, 'the staged preview is replaced after applying');
   assert.equal(diffs, beforeDiffs + 1, 'the completed lifecycle renders one diff');
   files.result({id: 'write-1', name: 'write_file', ok: true, output: 'saved', file_change: fileChange});
