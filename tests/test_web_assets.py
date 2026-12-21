@@ -364,3 +364,10 @@ def test_app_routes_live_file_edit_events_to_tool_cards() -> None:
     assert "toolGroup?.fileEvent(event)" in app
     assert "function fileEvent(event)" in cards
     assert "Writing " in cards and "Saved " in cards and "Write failed: " in cards
+
+
+def test_workbench_has_a_distinct_marketplace_navigation_action() -> None:
+    workbench = (ASSETS / "workbench.js").read_text(encoding="utf-8")
+    assert 'data-workbench-action="marketplace"' in workbench
+    assert "marketplace: 'open-marketplace'" in workbench
+    assert "getElementById('open-marketplace')" in workbench
