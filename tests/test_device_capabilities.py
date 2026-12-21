@@ -85,6 +85,7 @@ EXPECTED = {
     ("POST", "/providers"): "providers:write",
     ("DELETE", "/providers/{identifier}"): "providers:write",
     ("GET", "/providers/{identifier}/models"): "models:read",
+    ("POST", "/providers/{identifier}/diagnostics"): "models:read",
     ("POST", "/providers/{identifier}/models"): "providers:write",
     ("POST", "/providers/{identifier}/logout"): "providers:write",
     ("POST", "/providers/{identifier}/login"): "providers:write",

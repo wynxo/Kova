@@ -215,6 +215,7 @@ cookie, so a route added to the router is authenticated by construction.
 | `DELETE /images/files/{name}` | token or session | delete one saved picture and its settings file |
 | `POST /providers/validate` | token or session | check a provider's address and credentials before saving |
 | `GET /providers/{identifier}/models` | token or session | the models a connected provider offers (cached for a minute) |
+| `POST /providers/{identifier}/diagnostics` | token or session | explicitly test one saved provider by listing its models; requires `models:read`; returns only model count, latency and capabilities |
 | `POST /providers/{identifier}/models` | token or session | add more models from a provider that is already connected |
 | `DELETE /providers/{identifier}` | token or session | remove a provider connection |
 | `POST /providers/{identifier}/login` | token or session | sign in to a connected provider again |

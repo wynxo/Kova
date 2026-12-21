@@ -3410,7 +3410,26 @@
       copy.append(title, el('p', 'providers-row-help',
         `${provider.kind} · ${where} · ${owned.length ? count : 'no models chosen'}`));
       if (!provider.authenticated) copy.append(el('p', 'providers-row-help', 'No credential is stored. Sign in again from the terminal with kova providers login, or remove it and add it again.'));
+      const diagnostic = el('p', 'providers-row-help providers-row-diagnostic');
+      diagnostic.hidden = true;
+      diagnostic.setAttribute('role', 'status');
       const actions = el('div', 'providers-row-actions');
+      const check = el('button', 'btn small quiet', 'Test connection');
+      check.type = 'button'; check.setAttribute('aria-label', `Test connection to ${provider.name || provider.id}`);
+      check.onclick = () => safe(async () => {
+        check.disabled = true;
+        diagnostic.hidden = false;
+        diagnostic.dataset.status = 'pending';
+        diagnostic.textContent = 'Testing the configured endpoint…';
+        try {
+          const result = await json(`/providers/${encodeURIComponent(provider.id)}/diagnostics`, {method: 'POST'});
+          diagnostic.dataset.status = 'success';
+          diagnostic.textContent = `Connected · ${result.model_count} model${result.model_count === 1 ? '' : 's'} · ${result.latency_ms} ms`;
+        } catch (error) {
+          diagnostic.dataset.status = 'error';
+          diagnostic.textContent = `Connection failed: ${error.message}`;
+        } finally { check.disabled = false; }
+      });
       const choose = el('button', 'btn small quiet', owned.length ? 'Change models' : 'Choose models');
       choose.type = 'button'; choose.setAttribute('aria-label', `Choose models from ${provider.name || provider.id}`);
       choose.onclick = () => safe(async () => { choose.disabled = true; try { await openProviderModels(provider); } finally { choose.disabled = false; } });
@@ -3426,7 +3445,7 @@
           toastSuccess(`${provider.name || provider.id} removed.`, 'Providers');
         } finally { remove.disabled = false; }
       });
-      actions.append(choose, remove); item.append(copy, actions); list.append(item);
+      actions.append(check, choose, remove); item.append(copy, diagnostic, actions); list.append(item);
     }
     const add = el('button', 'btn small', 'Add provider'); add.type = 'button';
     add.onclick = () => safe(async () => { closeProvider(); $('add-provider').onclick(); });
