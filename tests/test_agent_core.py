@@ -296,8 +296,10 @@ def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sand
         assert stderr == 'warning\n'
         assert [event['sequence'] for event in chunks] == sorted(event['sequence'] for event in chunks)
         assert events[result_index]['ok']
-        final_lines = events[result_index]['output'].splitlines()
+        final_result = json.loads(events[result_index]['output'])
+        final_lines = final_result['output'].replace('\\r\\n', '\\n').splitlines()
         assert 'first' in final_lines and 'second' in final_lines and 'warning' in final_lines
+        assert final_result['ok'] and final_result['exit_code'] == 0
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
