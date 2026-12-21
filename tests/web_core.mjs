@@ -131,6 +131,18 @@ const sandbox = {
       '/mcp': [{name: 'github', transport: 'stdio', state: 'connected', enabled: true,
                 tools: [{name: 'search', enabled: true}, {name: 'issue', enabled: false}]}],
       '/extensions/plugins': [{name: 'notes', version: '1.2.0', enabled: false, description: 'Notes helpers'}],
+      '/extensions/skills': [],
+      '/extensions/catalog': {source: 'bundled', bundled: true, warning: null, entries: [
+        {name: 'image-tools', kind: 'plugin', version: '0.1.0', description: 'Generate images with a configured backend.',
+         author: 'Kova', tags: ['images'], permissions: ['Uses the configured image backend.'],
+         status: 'available', source: {url: 'bundled:plugins/images'}},
+        {name: 'explain-error', kind: 'skill', version: '0.1.0', description: 'Explain an error and suggest a next step.',
+         author: 'Kova', tags: ['debugging'], permissions: ['Instructions only.'],
+         status: 'available', source: {url: 'bundled:skills/explain-error.md'}},
+        {name: 'tutor', kind: 'bot', version: '0.1.0', description: 'Teach a topic step by step.',
+         author: 'Kova', tags: ['learning'], permissions: ['Uses web search and memory.'],
+         status: 'available', source: {url: 'bundled:bots/tutor'}},
+      ]},
       '/chats/search?workspace=kova&q=quarterly&limit=20': [{id: 'found-chat', title: 'Old notes', role: 'user',
         snippet: 'the quarterly numbers', created: '', last_message: ''}],
       '/providers': [{id: 'openai', name: 'OpenAI', kind: 'openai',
@@ -1499,3 +1511,32 @@ radios[0].checked = false; radios[1].checked = true;
 await walk(moveDialog).find(node => node.tagName === 'form').onsubmit({preventDefault() {}});
 assert.deepEqual(requests.findLast(request => request.path === '/chats/loose')?.body, {project_id: 'research'});
 console.log('Project look, overview and chat moves passed');
+
+// The marketplace is a separate entry from the installed-extension manager.
+// Its filters operate across all catalog kinds without changing the install
+// preview/confirmation path.
+const marketplace = $('open-marketplace');
+assert.equal(typeof marketplace.onclick, 'function');
+marketplace.onclick();
+await tick(); await tick(); await tick();
+const extensionDialog = walk(sandbox.document.body).find(node =>
+  node.tagName === 'dialog' && node.getAttribute('aria-label') === 'Plugin marketplace');
+assert.ok(extensionDialog, 'the dedicated marketplace dialog opens');
+assert.ok(extensionDialog.textContent.includes('image-tools'));
+assert.ok(extensionDialog.textContent.includes('explain-error'));
+assert.ok(extensionDialog.textContent.includes('tutor'));
+const categoryButtons = buttons(extensionDialog);
+const skillsFilter = categoryButtons.find(button => button.textContent === 'Skills');
+skillsFilter.onclick();
+assert.ok(extensionDialog.textContent.includes('explain-error'));
+assert.ok(!extensionDialog.textContent.includes('image-tools'), 'the Skills filter hides plugins');
+assert.equal(skillsFilter.getAttribute('aria-pressed'), 'true');
+const pluginsFilter = categoryButtons.find(button => button.textContent === 'Plugins');
+pluginsFilter.onclick();
+assert.ok(extensionDialog.textContent.includes('image-tools'));
+assert.ok(!extensionDialog.textContent.includes('explain-error'), 'the Plugins filter hides skills');
+const installedTab = categoryButtons.find(button => button.textContent === 'Installed');
+installedTab.onclick();
+assert.ok(extensionDialog.textContent.includes('notes'), 'Installed remains a separate manager');
+assert.equal(walk(extensionDialog).find(node => node.className === 'segmented ext-filters').hidden, true);
+console.log('Marketplace discovery, type filters and installed separation passed');
