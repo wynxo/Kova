@@ -247,6 +247,48 @@ def test_routes_refuse_what_they_cannot_do(http):
     assert client.get("/images/gallery").json() == []
 
 
+def test_image_model_removal_serializes_with_engine_use(http, monkeypatch):
+    client, app, cfg = http
+
+    class TrackingLock:
+        def __init__(self):
+            self.held = False
+
+        async def __aenter__(self):
+            assert not self.held
+            self.held = True
+
+        async def __aexit__(self, *_):
+            self.held = False
+
+    class TrackingEngine:
+        def __init__(self):
+            self.lock = TrackingLock()
+            self.stopped = False
+
+        def status(self):
+            assert self.lock.held
+            return {"model": "sd15"}
+
+        def stop(self):
+            assert self.lock.held
+            self.stopped = True
+
+    image_engine = TrackingEngine()
+    app.state.image_engine = image_engine
+    removed = []
+
+    def remove_model(config, model_id):
+        removed.append((model_id, image_engine.lock.held))
+
+    monkeypatch.setattr(image_gen, "remove_model", remove_model)
+    response = client.delete("/images/models/sd15")
+    assert response.status_code == 200 and response.json() == {"removed": "sd15"}
+    assert image_engine.stopped
+    assert removed == [("sd15", True)]
+    assert image_engine.lock.held is False
+
+
 def test_the_images_plugin_switches_the_chat_tool(http):
     client, app, cfg = http
     # Read the registry afresh each time: reloading MCP servers replaces the dict.
