@@ -38,6 +38,8 @@ class Element {
 }
 
 const calls = [];
+let deferFirstGenerate = true;
+let releaseGenerate = null;
 const status = {
   engine: {ready: true, source: 'server', help: null},
   active: null,
@@ -70,8 +72,15 @@ const fetch = async (path, options = {}) => {
   let body;
   if (path === '/images') body = status;
   else if (path === '/images/gallery') body = [];
-  else if (path === '/images/generate') body = generated;
-  else throw new Error('Unexpected image workspace request: ' + path);
+  else if (path === '/images/generate') {
+    if (deferFirstGenerate) {
+      deferFirstGenerate = false;
+      return await new Promise(resolve => {
+        releaseGenerate = () => resolve({ok: true, status: 200, json: async () => generated});
+      });
+    }
+    body = generated;
+  } else throw new Error('Unexpected image workspace request: ' + path);
   return {ok: true, status: 200, json: async () => body};
 };
 
@@ -109,9 +118,19 @@ prompt.value = 'A green forest clearing';
 for (const callback of prompt.listeners.input || []) callback();
 assert.equal(generate.disabled, false, 'a ready configured image server can generate without a local model');
 
+const progress = find(panel.node, item => item.className === 'images-progress');
+const progressTrack = find(panel.node, item => item.className === 'images-progress-track');
 generate.click();
 await flush();
+assert.equal(progress.hidden, false, 'generation shows its status region');
+assert.equal(progress.attrs['aria-busy'], 'true', 'the status region announces active work');
+assert.equal(progressTrack.hidden, true, 'generation does not claim unsupported percentage progress');
 assert.ok(calls.some(call => call.path === '/images/generate' && call.method === 'POST'));
+releaseGenerate();
+await flush();
+await flush();
+assert.equal(progress.attrs['aria-busy'], 'false', 'completion clears the busy state');
+assert.equal(progressTrack.hidden, false, 'the determinate track is restored after completion');
 const remoteRequest = JSON.parse(calls.find(call => call.path === '/images/generate').body);
 assert.equal(remoteRequest.prompt, 'A green forest clearing');
 assert.equal('seed' in remoteRequest, false, 'remote server mode omits the local seed control');
