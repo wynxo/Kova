@@ -146,6 +146,75 @@ def test_managed_image_engine_directory_is_created_without_symlinks(tmp_path):
     assert folder.is_dir() and not folder.is_symlink()
 
 
+# -- managed image-engine bundle contents ---------------------------------------
+
+
+def configured_engine_build(monkeypatch):
+    digest = "a" * 64
+    monkeypatch.setattr(image_gen, "ENGINE_BUILDS", {
+        "test-engine": ("sd-server.tar.gz", 1024, digest),
+    })
+    return digest
+
+
+def test_managed_binary_requires_a_pinned_complete_bundle(tmp_path, monkeypatch):
+    digest = configured_engine_build(monkeypatch)
+    cfg = load_config(tmp_path)
+    folder = image_gen.root(cfg) / "engine" / "test.d"
+    folder.mkdir(parents=True)
+    (folder / ".complete").write_text(digest, encoding="ascii")
+    binary = folder / "sd-server"
+    binary.write_bytes(b"engine")
+
+    assert image_gen._managed_binary(cfg) == binary.resolve()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file symlink creation may require elevated Windows privileges")
+def test_managed_binary_rejects_unpinned_or_symlinked_contents(tmp_path, monkeypatch):
+    digest = configured_engine_build(monkeypatch)
+    cfg = load_config(tmp_path)
+    engine_root = image_gen.root(cfg) / "engine"
+    engine_root.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    unpinned = engine_root / "unpinned.d"
+    unpinned.mkdir()
+    (unpinned / ".complete").write_text("b" * 64, encoding="ascii")
+    (unpinned / "sd-server").write_bytes(b"engine")
+
+    linked = engine_root / "linked.d"
+    linked.mkdir()
+    (linked / ".complete").write_text(digest, encoding="ascii")
+    external_binary = outside / "sd-server"
+    external_binary.write_bytes(b"outside")
+    (linked / "sd-server").symlink_to(external_binary)
+
+    marker_link = engine_root / "marker-link.d"
+    marker_link.mkdir()
+    external_marker = outside / "complete"
+    external_marker.write_text(digest, encoding="ascii")
+    (marker_link / ".complete").symlink_to(external_marker)
+    (marker_link / "sd-server").write_bytes(b"engine")
+
+    assert image_gen._managed_binary(cfg) is None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
+def test_managed_binary_rejects_symlinked_bundle_directory(tmp_path, monkeypatch):
+    digest = configured_engine_build(monkeypatch)
+    cfg = load_config(tmp_path)
+    engine_root = image_gen.root(cfg) / "engine"
+    engine_root.mkdir(parents=True)
+    outside = tmp_path / "outside-bundle"
+    outside.mkdir()
+    (outside / ".complete").write_text(digest, encoding="ascii")
+    (outside / "sd-server").write_bytes(b"outside")
+    (engine_root / "redirect.d").symlink_to(outside, target_is_dir=True)
+
+    assert image_gen._managed_binary(cfg) is None
+
+
 # -- downloads -------------------------------------------------------------------
 
 def tiny_models(blobs: dict[str, bytes]):
