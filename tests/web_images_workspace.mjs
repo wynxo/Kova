@@ -39,6 +39,7 @@ class Element {
 
 const calls = [];
 let releaseGenerate = null;
+let failGenerate = null;
 const status = {
   engine: {ready: true, source: 'server', help: null},
   active: null,
@@ -72,8 +73,9 @@ const fetch = async (path, options = {}) => {
   if (path === '/images') body = status;
   else if (path === '/images/gallery') body = [];
   else if (path === '/images/generate') {
-    return await new Promise(resolve => {
+    return await new Promise((resolve, reject) => {
       releaseGenerate = () => resolve({ok: true, status: 200, json: async () => generated});
+      failGenerate = () => reject(new Error('Image server unavailable.'));
     });
   } else throw new Error('Unexpected image workspace request: ' + path);
   return {ok: true, status: 200, json: async () => body};
@@ -127,5 +129,20 @@ assert.equal(generate.disabled, false, 'the Generate button is re-enabled after 
 assert.match(notice.textContent, /Image generated and saved to your local gallery/);
 assert.match(panel.node.textContent, /A green forest clearing/);
 assert.equal(panel.node.textContent.includes('undefined'), false, 'status refresh completes without an undefined function error');
+
+// A failed generation must also clear the busy state and restore the
+// determinate track; only model downloads can report a real percentage.
+generate.click();
+await flush();
+assert.equal(progress.attrs['aria-busy'], 'true', 'a second request marks the region busy');
+assert.equal(progressTrack.hidden, true, 'the unsupported percentage stays hidden during retries');
+failGenerate();
+await flush();
+await flush();
+assert.equal(progress.attrs['aria-busy'], 'false', 'failure clears the accessible busy state');
+assert.equal(progressTrack.hidden, false, 'failure restores the determinate track');
+assert.equal(progress.hidden, true, 'the transient status panel closes after failure');
+assert.equal(generate.disabled, false, 'generation can be retried after failure');
+assert.match(notice.textContent, /Image server unavailable/);
 
 console.log('browser Images generation and post-generation refresh: ok');
