@@ -883,7 +883,9 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
                    negative: str | None = None) -> dict:
     """Draw one picture and save it; returns its gallery row."""
     text = _clean_prompt(prompt)
-    negative_text = _EXTRA_TAG.sub("", negative or "").strip()[:MAX_PROMPT]
+    negative_text = _EXTRA_TAG.sub("", negative or "").strip()
+    if len(negative_text) > MAX_PROMPT:
+        raise ImageGenError(f"Keep the negative prompt under {MAX_PROMPT} characters.")
     external = cfg.images_server.strip().rstrip("/")
     if external:
         if seed is not None or steps is not None or negative_text:
