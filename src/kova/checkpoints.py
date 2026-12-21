@@ -310,8 +310,9 @@ def apply_restore(root: Path, plan: list[tuple[str, str | None]], blobs: BlobSto
     failed: list[dict] = []
     for relative, digest in plan:
         try:
-            if raw_base != base:
-                raise ValueError("The checkpoint working folder now resolves through a symbolic link.")
+            if raw_base.is_symlink():
+                raise ValueError("The checkpoint working folder is a symbolic link.")
+            base = raw_base.resolve()
             target = _restore_target(base, relative)
             if digest is None:
                 try:

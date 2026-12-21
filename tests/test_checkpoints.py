@@ -270,6 +270,36 @@ def test_apply_restore_rejects_parent_symlink_without_touching_outside(tmp_path)
     assert target.read_text() == "outside"
 
 
+def test_apply_restore_refuses_symlinked_root(tmp_path):
+    blobs = BlobStore(tmp_path / "blobs")
+    real_root = tmp_path / "real-project"
+    alias = tmp_path / "project-link"
+    real_root.mkdir()
+    target = real_root / "notes.txt"
+    target.write_text("outside")
+    try:
+        alias.symlink_to(real_root, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this runner")
+
+    result = apply_restore(alias, [("notes.txt", blobs.put(b"restored"))], blobs)
+
+    assert result["restored"] == []
+    assert result["failed"] and result["failed"][0]["path"] == "notes.txt"
+    assert target.read_text() == "outside"
+
+
+def test_apply_restore_recreates_missing_parent_directories(tmp_path):
+    blobs = BlobStore(tmp_path / "blobs")
+    root = tmp_path / "project"
+    root.mkdir()
+
+    result = apply_restore(root, [("nested/deep/notes.txt", blobs.put(b"restored"))], blobs)
+
+    assert result == {"restored": ["nested/deep/notes.txt"], "deleted": [], "failed": []}
+    assert (root / "nested" / "deep" / "notes.txt").read_bytes() == b"restored"
+
+
 def test_apply_restore_rejects_symlink_targets_and_traversal(tmp_path):
     blobs = BlobStore(tmp_path / "blobs")
     root = tmp_path / "project"
