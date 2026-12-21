@@ -516,7 +516,9 @@ def _managed_binary(cfg: Config) -> Path | None:
                             or (marker_info.st_dev, marker_info.st_ino)
                             != (opened_marker.st_dev, opened_marker.st_ino)):
                         continue
-                    digest = handle.read(65).strip()
+                    # The installer writes exactly 64 lowercase hex characters; do not
+                    # normalize whitespace or accept appended data in a completion marker.
+                    digest = handle.read(65)
                 if digest not in trusted_digests:
                     continue
                 for path in bundle.rglob("*"):
