@@ -32,6 +32,20 @@ def identifier(model_id: str, cpu: bool) -> str:
     return 'managed-' + model_id.replace(':', '-') + ('-cpu' if cpu else '-gpu')
 
 
+def _valid_engine_provenance(record: dict) -> bool:
+    release = record.get('engine_release')
+    asset = record.get('engine_asset')
+    digest = record.get('engine_sha256')
+    if release is None:
+        return asset is None and digest is None
+    if not isinstance(release, str) or not re.fullmatch(r'b[0-9]{3,8}', release):
+        return False
+    if not isinstance(asset, str) or not re.fullmatch(
+            rf'llama-{re.escape(release)}-bin-[a-z0-9-]+\.(?:zip|tar\.gz)', asset):
+        return False
+    return isinstance(digest, str) and bool(re.fullmatch(r'[0-9a-f]{64}', digest))
+
+
 def _manifest(home: Path) -> dict:
     path = home / 'engine' / 'models.json'
     if not path.exists():
@@ -41,6 +55,7 @@ def _manifest(home: Path) -> dict:
         if not isinstance(data, dict) or any(
             not isinstance(r, dict) or r.get('model') not in downloads.MODELS
             or type(r.get('cpu')) is not bool or r.get('context') not in (2048, 4096)
+            or not _valid_engine_provenance(r)
             or key != identifier(r['model'], r['cpu']) for key, r in data.items()
         ):
             raise ValueError()
@@ -64,8 +79,37 @@ def _write_json(path: Path, data: dict) -> None:
 def installed(cfg: Config) -> list[dict]:
     """List only connections backed by a curated managed model record."""
     records = _manifest(cfg.home)
-    return [{'provider': p.id, 'name': p.name, 'backend': 'managed'} for p in cfg.providers
-            if p.kind == 'local' and p.id in records]
+    return [{'provider': p.id, 'name': p.name, 'backend': 'managed',
+             'engine_release': records[p.id].get('engine_release'),
+             'engine_asset': records[p.id].get('engine_asset'),
+             'engine_sha256': records[p.id].get('engine_sha256')}
+            for p in cfg.providers if p.kind == 'local' and p.id in records]
+
+
+def runtime_info(cfg: Config) -> dict:
+    """Describe the pinned build and only the modalities shipped with this catalog.
+
+    Older manifests have no engine_release field and deliberately report an
+    unknown installed version rather than inheriting the current download pin.
+    """
+    records = _manifest(cfg.home)
+    installed_builds = [
+        {'provider': p.id, 'release': records[p.id].get('engine_release'),
+         'asset': records[p.id].get('engine_asset'), 'sha256': records[p.id].get('engine_sha256')}
+        for p in cfg.providers if p.kind == 'local' and p.id in records
+    ]
+    return {
+        'name': 'llama.cpp',
+        'pinned_release': downloads.RELEASE,
+        'model_format': 'GGUF',
+        'quantization': 'Q4_K_M',
+        'installed': installed_builds,
+        'input_modalities': ['text'],
+        'output_modalities': ['text'],
+        'unsupported_input_modalities': ['image', 'audio', 'video'],
+        'reason': ('The managed catalog ships text-only GGUF weights; it does not install '
+                   'multimodal projector, audio encoder or video-capable model assets.'),
+    }
 
 
 def catalog(profile: dict, *, cpu=False) -> list[dict]:
@@ -360,7 +404,9 @@ async def install(cfg: Config, model_id: str, profile: dict, *, cpu=False, trans
                 async for event in downloads.download(client, artifact, cfg.home / 'models' / artifact.name):
                     yield event
             context = result['context']
-            record = {'model': model_id, 'cpu': cpu, 'context': context}
+            record = {'model': model_id, 'cpu': cpu, 'context': context,
+                      'engine_release': downloads.RELEASE, 'engine_asset': engine.name,
+                      'engine_sha256': engine.sha256}
             provider = providers.make_provider('local', identifier=provider_id,
                 name=_model(model_id).name + ' on this PC (managed' + (', CPU)' if cpu else ')'),
                 base_url='http://127.0.0.1:1/v1', api_key=secrets.token_urlsafe(32))

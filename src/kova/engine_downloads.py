@@ -79,43 +79,12 @@ MODELS = {
 }
 
 
-def _require_regular_or_missing(path: Path) -> None:
-    """Refuse symlinks, directories, sockets, and other non-regular download paths."""
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return
-    if not stat.S_ISREG(info.st_mode):
-        raise ValueError('unsafe download path')
-
-
-def _open_nofollow(path: Path, flags: int, mode: int = 0o600):
-    """Open a file without following a final symlink where the OS supports it."""
-    flags |= getattr(os, 'O_NOFOLLOW', 0)
-    descriptor = os.open(path, flags, mode)
-    try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise ValueError('download path is not a regular file')
-    except BaseException:
-        os.close(descriptor)
-        raise
-    return descriptor
-
-
 def verified(path: Path, artifact: Artifact) -> bool:
-    """Check bytes as well as length; never verify through a symlink."""
-    try:
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_size != artifact.size:
-            return False
-        descriptor = _open_nofollow(path, os.O_RDONLY)
-        with os.fdopen(descriptor, 'rb') as handle:
-            opened = os.fstat(handle.fileno())
-            if not stat.S_ISREG(opened.st_mode) or opened.st_size != artifact.size:
-                return False
-            return hashlib.file_digest(handle, 'sha256').hexdigest() == artifact.sha256
-    except (OSError, ValueError):
+    """Check bytes as well as length; a same-sized partial is not a model."""
+    if not path.is_file() or path.stat().st_size != artifact.size:
         return False
+    with path.open('rb') as handle:
+        return hashlib.file_digest(handle, 'sha256').hexdigest() == artifact.sha256
 
 
 async def download(client: httpx.AsyncClient, artifact: Artifact, target: Path):
@@ -123,17 +92,11 @@ async def download(client: httpx.AsyncClient, artifact: Artifact, target: Path):
     part = target.with_suffix(target.suffix + '.part')
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        parent_info = target.parent.lstat()
-        if not stat.S_ISDIR(parent_info.st_mode):
-            raise ValueError('unsafe download directory')
-        _require_regular_or_missing(target)
-        _require_regular_or_missing(part)
         if await asyncio.to_thread(verified, target, artifact):
             yield {'type': 'progress', 'message': 'Verified cached download.', 'total': artifact.size, 'completed': artifact.size}
             return
         target.unlink(missing_ok=True)
-        part_info = part.lstat() if part.exists() else None
-        offset = part_info.st_size if part_info is not None else 0
+        offset = part.stat().st_size if part.exists() else 0
         if offset >= artifact.size:
             if await asyncio.to_thread(verified, part, artifact):
                 part.replace(target)
@@ -156,11 +119,8 @@ async def download(client: httpx.AsyncClient, artifact: Artifact, target: Path):
                 offset = 0  # a host ignoring Range must replace, never append
             else:
                 raise ValueError('unexpected download status')
-            flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if offset else os.O_TRUNC)
-            descriptor = _open_nofollow(part, flags)
-            with os.fdopen(descriptor, 'ab' if offset else 'wb') as handle:
-                if hasattr(os, 'fchmod'):
-                    os.fchmod(handle.fileno(), 0o600)
+            with part.open('ab' if offset else 'wb') as handle:
+                part.chmod(0o600)
                 async for chunk in response.aiter_bytes():
                     if offset + len(chunk) > artifact.size:
                         raise ValueError('oversized download')
@@ -212,8 +172,40 @@ def _extract(archive: Path, destination: Path) -> None:
             source.extractall(destination, members=members, filter='data')
 
 
+def _bundle_matches(destination: Path, expected_digest: str) -> bool:
+    """Trust an extracted bundle only when its regular marker matches the pin."""
+    marker = destination / '.complete'
+    try:
+        if not stat.S_ISDIR(destination.lstat().st_mode):
+            return False
+        marker_info = marker.lstat()
+        if not stat.S_ISREG(marker_info.st_mode):
+            return False
+        descriptor = os.open(marker, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        with os.fdopen(descriptor, 'r', encoding='ascii') as handle:
+            opened = os.fstat(handle.fileno())
+            if (not stat.S_ISREG(opened.st_mode)
+                    or (marker_info.st_dev, marker_info.st_ino) != (opened.st_dev, opened.st_ino)):
+                return False
+            return handle.read(65).strip() == expected_digest
+    except (OSError, UnicodeError, ValueError):
+        return False
+
+
+def _remove_bundle(path: Path) -> None:
+    """Remove an obsolete bundle without following a directory symlink."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(info.st_mode):
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
 async def install_engine(client: httpx.AsyncClient, artifact: Artifact, home: Path):
-    """Verify the archive, then atomically publish the extracted engine bundle."""
+    """Verify the archive and reuse only a bundle completed for this exact pin."""
     root = home / 'engine'
     archive = root / artifact.name
     destination = root / (artifact.name + '.d')
@@ -221,12 +213,12 @@ async def install_engine(client: httpx.AsyncClient, artifact: Artifact, home: Pa
     try:
         async for event in download(client, artifact, archive):
             yield event
-        if not (destination / '.complete').is_file():
+        if not _bundle_matches(destination, artifact.sha256):
             shutil.rmtree(staging, ignore_errors=True)
             staging.mkdir(parents=True)
             _extract(archive, staging)
-            (staging / '.complete').write_text(artifact.sha256)
-            shutil.rmtree(destination, ignore_errors=True)
+            (staging / '.complete').write_text(artifact.sha256, encoding='ascii')
+            _remove_bundle(destination)
             staging.replace(destination)
         binary = engine_binary(home, artifact)
         binary.chmod(0o700)
