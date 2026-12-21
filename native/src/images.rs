@@ -1,6 +1,5 @@
-//! Images: draw pictures on this computer. A hero that says what this PC can run, a prompt
-//! composer, the image models rated for this hardware with the recommended one marked, and a
-//! gallery of what was drawn. All of it is the server's `/images` API (see docs/IMAGES.md).
+//! Image generation through Kova's local engine or an explicitly configured image server. The
+//! page shows the active backend, available local models, a prompt composer, and the saved gallery.
 
 use std::collections::HashMap;
 
@@ -177,6 +176,33 @@ fn gib(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
 }
 
+fn configured_server(status: Option<&Value>) -> bool {
+    status.and_then(|value| value.get("engine"))
+        .and_then(|engine| engine.get("source"))
+        .and_then(Value::as_str) == Some("server")
+}
+
+fn can_draw(status: Option<&Value>, drawing: bool, prompt: &str) -> bool {
+    if drawing || prompt.trim().is_empty() {
+        return false;
+    }
+    let ready = status.and_then(|value| value.get("engine"))
+        .and_then(|engine| engine.get("ready"))
+        .and_then(Value::as_bool).unwrap_or(false);
+    let active = status.map(|value| text_of(value, "active")).unwrap_or("");
+    ready && (!active.is_empty() || configured_server(status))
+}
+
+fn privacy_copy(status: Option<&Value>) -> &'static str {
+    if configured_server(status) {
+        "Images are sent to your configured image server. It may be on another computer, so prompts and pictures may leave this one."
+    } else if status.is_some() {
+        "Pictures are generated on this computer. Prompts and pictures stay local."
+    } else {
+        "Checking the image backend and what this computer can run…"
+    }
+}
+
 fn active_sizes(s: &State) -> Vec<String> {
     let Some(status) = &s.images.status else { return Vec::new() };
     let active = text_of(status, "active");
@@ -228,8 +254,7 @@ fn hero(s: &State) -> El {
         .child(row().h(26.0).px(11.0).center_y().radius(13.0).fill(ca(0xffffff, 0.12)).border(1.0, ca(0xffffff, 0.14))
             .child(ta("KOVA IMAGES", 11.0, 650.0, 0xffffff, 0.92)))
         .child(t("Draw anything, right here", 40.0, 680.0, 0xffffff))
-        .child(ta("Pictures are made on this computer by a model picked for its hardware. Prompts and \
-                   pictures never leave it.", 15.5, 430.0, 0xffffff, 0.8).max_w(560.0).wrap())
+        .child(ta(privacy_copy(s.images.status.as_ref()), 15.5, 430.0, 0xffffff, 0.8).max_w(560.0).wrap())
         .child(chips.mt(6.0));
     let frame = el().key("images-hero").w_full().h(h).radius(28.0).clip_rounded(28.0)
         .child(fx(MESH, [7.0, 0.14, 5.0, 0.16]).absolute(0.0, 0.0).w_full().h(h).radius(28.0))
@@ -244,8 +269,8 @@ fn hero(s: &State) -> El {
 fn composer(s: &State) -> El {
     let status = s.images.status.as_ref();
     let active = status.map(|v| text_of(v, "active")).unwrap_or("");
-    let engine_ready = status.and_then(|v| v.get("engine")).and_then(|e| e.get("ready")).and_then(Value::as_bool).unwrap_or(false);
-    let can_draw = !active.is_empty() && engine_ready && !s.images.drawing && !s.images.prompt.text.trim().is_empty();
+    let server_backend = configured_server(status);
+    let can_draw = can_draw(status, s.images.drawing, &s.images.prompt.text);
     let input = text_input(&s.images.prompt, TextStyle::new(17.0, 450.0)).key("images-prompt")
         .label("Describe the picture")
         .placeholder("A lighthouse on a cliff at dusk, in soft watercolour…", c(FAINT))
@@ -272,12 +297,14 @@ fn composer(s: &State) -> El {
         .press_scale(0.96).role("button").label("Draw").focusable(can_draw)
         .on_press(|s: &mut State| generate(s))
         .child(t(if s.images.drawing { "Drawing…" } else { "Draw" }, 14.0, 650.0, if can_draw { CANVAS } else { FAINT }));
-    let note = if active.is_empty() {
-        "Pick a model below to start drawing.".to_string()
-    } else if !engine_ready {
+    let note = if server_backend {
+        "Using the configured image server. It may be remote; prompts and pictures are sent to that endpoint.".to_string()
+    } else if active.is_empty() {
+        "Pick a local model below to start drawing.".to_string()
+    } else if !can_draw(status, false, "ready") {
         status.and_then(|v| v.get("engine")).map(|e| text_of(e, "help").to_owned()).unwrap_or_default()
     } else {
-        format!("Drawing with {}. Press Enter to draw.", model_name(s, active))
+        format!("Drawing locally with {}. Press Enter to draw.", model_name(s, active))
     };
     let mut card = col().key("composer").w_full().gap(14.0).padding(18.0).radius(22.0).fill(c(SURFACE)).border(1.0, hair())
         .child(row().w_full().min_h(52.0).px(6.0).center_y().child(input))
@@ -305,10 +332,15 @@ fn models(s: &State) -> El {
     for (i, model) in status.get("models").and_then(Value::as_array).into_iter().flatten().enumerate() {
         grid = grid.child(model_card(s, model, i, text_of(model, "id") == recommended, text_of(model, "id") == active));
     }
+    let subtitle = if configured_server(Some(status)) {
+        "A configured image server is active. Local models below are not used until that server setting is cleared."
+    } else {
+        "Rated against your graphics card, memory and disk. The recommended one is the best that fits."
+    };
     col().w_full().gap(16.0)
         .child(col().gap(4.0)
             .child(t("Models for this computer", 22.0, 660.0, TEXT))
-            .child(t("Rated against your graphics card, memory and disk. The recommended one is the best that fits.", 14.0, 430.0, MUTED)))
+            .child(t(subtitle, 14.0, 430.0, MUTED).w_full().wrap()))
         .child(grid)
 }
 
@@ -437,4 +469,41 @@ fn viewer(s: &State, name: &str) -> El {
     el().key("viewer-backdrop").absolute(0.0, 0.0).w_full().h_full().center()
         .fill(ca(0x000000, 0.6)).backdrop_blur(18.0)
         .child(panel)
+}
+
+#[cfg(test)]
+mod backend_tests {
+    use super::{can_draw, configured_server, privacy_copy};
+    use serde_json::json;
+
+    #[test]
+    fn configured_server_can_draw_without_a_local_model() {
+        let status = json!({
+            "active": null,
+            "engine": {"ready": true, "source": "server"}
+        });
+        assert!(configured_server(Some(&status)));
+        assert!(can_draw(Some(&status), false, "a fox in a forest"));
+        assert!(!can_draw(Some(&status), false, "   "));
+        assert!(!can_draw(Some(&status), true, "a fox in a forest"));
+    }
+
+    #[test]
+    fn local_generation_still_requires_an_active_model() {
+        let no_model = json!({"active": null, "engine": {"ready": true, "source": "managed"}});
+        let active = json!({"active": "sd15", "engine": {"ready": true, "source": "managed"}});
+        let unavailable = json!({"active": "sd15", "engine": {"ready": false, "source": "managed"}});
+        assert!(!can_draw(Some(&no_model), false, "fox"));
+        assert!(can_draw(Some(&active), false, "fox"));
+        assert!(!can_draw(Some(&unavailable), false, "fox"));
+    }
+
+    #[test]
+    fn privacy_copy_reflects_the_selected_backend() {
+        let remote = json!({"engine": {"source": "server"}});
+        let local = json!({"engine": {"source": "managed"}});
+        assert!(privacy_copy(Some(&remote)).contains("may leave"));
+        assert!(privacy_copy(Some(&local)).contains("stay local"));
+        assert!(privacy_copy(None).contains("Checking"));
+    }
 }
