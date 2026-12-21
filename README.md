@@ -34,6 +34,8 @@ See [incognito storage and boundaries](docs/ARCHITECTURE.md#incognito-conversati
 Existing UI captures; the web gallery uses a local stub model, not a live-model
 benchmark. See the [capture notes](docs/screenshots/README.md).
 
+To capture the full running Kova window—including the sidebar, chat area and Images workspace—use `kova screenshot --view images` (Playwright/Chromium setup: [live screenshot instructions](CONTRIBUTING.md#capture-the-live-app)).
+
 ## Install
 
 - **Linux / macOS:** `curl -fsSL https://raw.githubusercontent.com/wynxo/Kova/main/install.sh | sh`

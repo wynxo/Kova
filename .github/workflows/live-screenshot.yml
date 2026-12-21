@@ -1,0 +1,42 @@
+name: Live Kova screenshot
+
+on:
+  push:
+    branches: [feat/live-screenshot-capture]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture full Kova window
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.64.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version-file: .python-version
+          enable-cache: true
+
+      - name: Install visual dependencies and Chromium
+        run: uv run --locked --group visual playwright install chromium
+
+      - name: Capture full Kova application viewport
+        env:
+          KOVA_VISUAL_REQUIRED: "1"
+        run: uv run --locked --group visual pytest -q -m visual tests/visual/test_snapshots.py::test_capture_live_images_workspace
+
+      - name: Upload full-window screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kova-full-window-screenshot
+          path: test-results/visual/live-kova/images-workspace.png
+          if-no-files-found: error
+          retention-days: 7

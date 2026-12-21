@@ -65,6 +65,37 @@ There is no formatter or linter configured; match the style around you (four
 spaces, type hints where the file already uses them, docstrings on public
 functions). The tests are the gate.
 
+### Capture the live app
+
+For a screenshot of the **current running Kova app** (including its configured
+image backend, installed image models and saved gallery), use the screenshot
+command. It opens a fresh headless Chromium context, signs in with a one-use
+local browser ticket, and captures the real web UI rather than a fixture or
+mockup.
+
+Install the same optional Playwright/Chromium tooling used by visual tests:
+
+```sh
+uv sync --group visual
+uv run playwright install chromium
+```
+
+Then capture the full application window, including the sidebar, chat
+area, Images workspace and status UI, or capture both chat and Images as
+separate full-window views:
+
+```sh
+uv run kova screenshot --view images
+uv run kova screenshot --view all --width 1600 --height 1000 --scale 1.25
+```
+
+By default, PNGs and a JSON manifest go to
+`KOVA_HOME/screenshots/<timestamp>/`. Pass `--output-dir PATH` to choose
+another folder. A full-window Images capture also includes whatever chat
+content is currently visible behind the side panel, so review it before sharing.
+The command does not reuse your regular browser profile or expose the server
+bearer token to Chromium.
+
 ### Visual snapshots
 
 The optional `visual` group uses Python Playwright and Chromium, with no Node

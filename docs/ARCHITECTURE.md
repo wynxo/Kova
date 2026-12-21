@@ -408,6 +408,11 @@ against a small schema, and never starts the server. `config show` redacts
 provider keys, custom headers and OAuth data; [CONFIG.md](CONFIG.md) documents
 every field.
 
+`screenshot` (`kova screenshot`) captures the live authenticated Chat or Images workspace to
+private PNG files using a one-use browser ticket and a fresh Chromium context.
+Use `--view chat`, `--view images` or `--view all`; Playwright and Chromium are
+installed through the optional `visual` dependency group.
+
 `kova model use` is the one place that switches the active provider and model.
 With a name it resolves a saved entry, `provider/model` or a model id; with no
 argument it opens the picker in `src/kova/model_picker.py`, which the terminal

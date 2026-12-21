@@ -256,6 +256,61 @@ def test_visual_snapshot(chromium, kova, screen, theme, width, height):
     compare_snapshot(image, f"{screen}-{theme}-{width}", max_changed=0 if screen == "tokens" else 40)
 
 
+def test_capture_live_images_workspace(chromium, kova):
+    """Save a real browser capture of the authenticated Images workspace for CI artifacts."""
+    try:
+        from PIL import Image
+    except ImportError:
+        unavailable("Install the optional visual group: uv sync --group visual.")
+
+    context = chromium.new_context(
+        viewport={"width": 1600, "height": 1000},
+        device_scale_factor=1,
+        locale="en-US",
+        timezone_id="UTC",
+        color_scheme="dark",
+        reduced_motion="reduce",
+        service_workers="block",
+    )
+    try:
+        page = context.new_page()
+        open_screen(page, kova, "start", "dark")
+        page.wait_for_function("() => Boolean(window.KovaImages?.open && window.KovaPanel?.open)")
+        # Keep enough room for the chat and sidebar while giving Images a
+        # substantial workspace. Capture the entire application viewport.
+        page.evaluate(
+            "() => document.documentElement.style.setProperty('--pane-panel-w', '640px')"
+        )
+        page.evaluate("() => window.KovaImages.open()")
+        panel = page.locator("#side-panel")
+        panel.wait_for(state="visible", timeout=15_000)
+        workspace = panel.locator(".images-workspace")
+        workspace.wait_for(state="visible", timeout=15_000)
+        # Wait until the real /images and /images/gallery requests have painted
+        # their success or setup-needed state before saving the capture.
+        page.wait_for_function(
+            """() => {
+                const notice = document.querySelector('#side-panel .images-workspace-notice');
+                return notice && !notice.hidden && notice.textContent.trim().length > 0;
+            }""",
+            timeout=15_000,
+        )
+        page.locator("#side-panel .images-draw").wait_for(state="visible")
+        page.evaluate("() => document.fonts.ready")
+        page.mouse.move(-1, -1)
+        screenshot = page.screenshot(animations="disabled", caret="hide")
+    finally:
+        context.close()
+
+    output = ARTIFACTS / "live-kova" / "images-workspace.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(BytesIO(screenshot)) as png:
+        image = png.convert("RGB")
+    assert image.size == (1600, 1000), f"Expected full app viewport, got {image.size}"
+    image.info.clear()
+    image.save(output, format="PNG", optimize=True)
+
+
 def test_bot_workspace_keeps_histories_separate(chromium, kova):
     from playwright.sync_api import expect
 
