@@ -655,7 +655,7 @@ html[data-shell="workbench"] .message.assistant > .message-label .avatar {
   height: var(--space-8);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-surface);
+  background: var(--fg-default);
 }
 html[data-shell="workbench"] .message.assistant > .message-body > .markdown {
   max-width: min(72ch, 100%);
@@ -690,7 +690,7 @@ html[data-shell="workbench"] .welcome-mark {
   padding: var(--space-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-surface);
+  background: var(--fg-default);
 }
 html[data-shell="workbench"] #welcome-title {
   grid-area: title;
