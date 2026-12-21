@@ -203,6 +203,39 @@ def test_without_an_engine_the_help_names_the_fix(tmp_path, monkeypatch):
     assert found is None and "kova config set images.engine" in reason
 
 
+@pytest.mark.skipif(os.name == "nt", reason="symlink creation may require elevated Windows privileges")
+def test_gallery_does_not_follow_metadata_sidecar_symlinks(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    folder = image_gen.output_dir(cfg)
+    folder.mkdir(parents=True)
+    name = "2026-12-21-090000-safe-image.png"
+    (folder / name).write_bytes(image_gen.PNG_MAGIC + b"fixture")
+    secret = tmp_path / "unrelated.json"
+    secret.write_text(json.dumps({"prompt": "unrelated private metadata", "seed": 123}), encoding="utf-8")
+    (folder / (name[:-4] + ".json")).symlink_to(secret)
+
+    rows = image_gen.gallery(cfg)
+    assert len(rows) == 1 and rows[0]["name"] == name
+    assert "prompt" not in rows[0] and "seed" not in rows[0]
+
+
+def test_gallery_still_reads_regular_metadata_sidecars(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    folder = image_gen.output_dir(cfg)
+    folder.mkdir(parents=True)
+    name = "2026-12-21-090001-image.png"
+    (folder / name).write_bytes(image_gen.PNG_MAGIC + b"fixture")
+    (folder / (name[:-4] + ".json")).write_text(
+        json.dumps({"prompt": "ordinary image", "seed": 7, "ignored": "not returned"}), encoding="utf-8")
+
+    rows = image_gen.gallery(cfg)
+    assert rows == [{"name": name, "prompt": "ordinary image", "negative": None, "model": None,
+                     "width": None, "height": None, "seed": 7, "steps": None, "seconds": None,
+                     "created": None}]
+
+
 def test_gallery_names_are_confined(tmp_path):
     cfg = load_config(tmp_path)
     cfg.files_path = tmp_path / "files"
