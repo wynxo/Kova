@@ -741,15 +741,21 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
     """Draw one picture and save it; returns its gallery row."""
     text = _clean_prompt(prompt)
     negative_text = _EXTRA_TAG.sub("", negative or "").strip()[:MAX_PROMPT]
-    if seed is None:
-        seed = secrets.randbelow(2 ** 31)
-    if not 0 <= int(seed) < 2 ** 31:
-        raise ImageGenError("The seed must be a whole number from 0 to 2147483647.")
     external = cfg.images_server.strip().rstrip("/")
     if external:
+        if seed is not None or steps is not None or negative_text:
+            raise ImageGenError(
+                "Seed, steps, and negative prompts are only supported by the local image engine. "
+                "Omit those options or switch back to local generation."
+            )
         width, height = parse_size(size, _SQUARE_LARGE + _SQUARE_SMALL)
         url, model_label, body_prompt = external, "server", text
+        seed = None
     else:
+        if seed is None:
+            seed = secrets.randbelow(2 ** 31)
+        if not 0 <= int(seed) < 2 ** 31:
+            raise ImageGenError("The seed must be a whole number from 0 to 2147483647.")
         model_id = active_model(cfg)
         if model_id is None:
             raise ImageGenError("Download an image model first: open Images and pick one.")
@@ -792,8 +798,8 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
         finally:
             engine.busy = False
     meta = {"prompt": text, "negative": negative_text or None, "model": model_label,
-            "width": width, "height": height, "seed": int(seed),
-            "steps": int(steps) if steps is not None else None,
+            "width": width, "height": height, "seed": int(seed) if seed is not None else None,
+            "steps": int(steps) if steps is not None and not external else None,
             "seconds": round(time.monotonic() - started, 1),
             "created": datetime.now().astimezone().isoformat(timespec="seconds")}
     return await asyncio.to_thread(_save, cfg, data, meta)

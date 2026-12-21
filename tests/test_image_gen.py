@@ -7,6 +7,7 @@ OpenAI images route; downloads go through ``httpx.MockTransport``.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import os
@@ -326,6 +327,72 @@ def test_generate_runs_the_engine_and_saves_a_png(engine_home):
     rows = image_gen.gallery(cfg)
     assert [row["name"] for row in rows] == sorted([first["name"], second["name"]], reverse=True)
     assert image_gen.delete_image(cfg, first["name"]) and image_gen.image_path(cfg, first["name"]) is None
+
+
+@pytest.mark.parametrize("options", [
+    {"seed": 0},
+    {"steps": 1},
+    {"negative": "blurry"},
+])
+def test_remote_image_server_rejects_local_only_options_before_http(engine_home, options):
+    cfg, _ = engine_home
+    cfg.images_server = "https://images.example"
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"data": []})
+
+    engine = image_gen.ImageEngine(cfg, transport=httpx.MockTransport(respond))
+    with pytest.raises(image_gen.ImageGenError, match="only supported by the local image engine"):
+        asyncio.run(image_gen.generate(cfg, engine, "A red fox", **options))
+
+    assert requests == []
+
+
+def test_remote_image_server_accepts_plain_generation_without_local_options(engine_home):
+    cfg, _ = engine_home
+    cfg.images_server = "https://images.example"
+    # Minimal PNG signature + valid 1x1 RGB IHDR, including its CRC. The image
+    # save path only inspects the header; this also remains valid under the
+    # bounded-dimension validation.
+    png_header = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de")
+    encoded = base64.b64encode(png_header).decode("ascii")
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"data": [{"b64_json": encoded}]})
+
+    engine = image_gen.ImageEngine(cfg, transport=httpx.MockTransport(respond))
+    result = asyncio.run(image_gen.generate(cfg, engine, "A red fox", size="768x512"))
+
+    assert len(requests) == 1
+    assert requests[0].url == "https://images.example/v1/images/generations"
+    payload = json.loads(requests[0].content)
+    assert payload == {
+        "prompt": "A red fox", "n": 1, "size": "768x512", "output_format": "png"
+    }
+    assert result["model"] == "server"
+    assert result["seed"] is None and result["steps"] is None and result["negative"] is None
+
+
+@posix_only
+@pytest.mark.parametrize("steps", [1, 60])
+def test_local_generation_keeps_seed_zero_and_step_boundaries(engine_home, steps):
+    cfg, log = engine_home
+    engine = image_gen.ImageEngine(cfg)
+    try:
+        result = asyncio.run(image_gen.generate(cfg, engine, "A red fox", seed=0, steps=steps))
+    finally:
+        engine.stop()
+
+    assert result["seed"] == 0 and result["steps"] == steps
+    request = json.loads(log.read_text().splitlines()[0])
+    encoded = request["body"]["prompt"].split("<sd_cpp_extra_args>")[1].split("</sd_cpp_extra_args>")[0]
+    options = json.loads(encoded)
+    assert options["seed"] == 0
+    assert options["sample_params"] == {"sample_steps": steps}
 
 
 @posix_only
