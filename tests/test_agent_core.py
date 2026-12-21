@@ -290,14 +290,14 @@ def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sand
         result_index = next(i for i, event in enumerate(events) if event['type'] == 'tool_result')
         assert saw_live_output and chunks
         assert all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
-        stdout = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stdout').replace('\\r\\n', '\\n')
-        stderr = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stderr').replace('\\r\\n', '\\n')
-        assert stdout == 'first\\nsecond\\n'
-        assert stderr == 'warning\\n'
+        stdout = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stdout').replace('\r\n', '\n')
+        stderr = ''.join(event['chunk'] for event in chunks if event['stream'] == 'stderr').replace('\r\n', '\n')
+        assert stdout == 'first\nsecond\n'
+        assert stderr == 'warning\n'
         assert [event['sequence'] for event in chunks] == sorted(event['sequence'] for event in chunks)
         assert events[result_index]['ok']
-        assert 'first\\n' in events[result_index]['output'] and 'second\\n' in events[result_index]['output']
-        assert 'warning\\n' in events[result_index]['output']
+        assert 'first\n' in events[result_index]['output'] and 'second\n' in events[result_index]['output']
+        assert 'warning\n' in events[result_index]['output']
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
