@@ -1001,8 +1001,6 @@ dialog.ext-dialog { width:min(640px, calc(100vw - 24px)); }
 .ext-filters button { flex:none; }
 .ext-filters button[aria-pressed="true"] { background:var(--bg-raised); color:var(--fg-default); box-shadow:inset 0 0 0 1px var(--border-subtle); }
 .ext-sort { min-width:140px; height:32px; margin-left:auto; padding:0 9px; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--bg-base); color:var(--fg-default); font:inherit; font-size:var(--type-size-label); }
-/* Marketplace navigation belongs to the default Workbench shell; keep the legacy classic sidebar stable. */
-html:not([data-shell="workbench"]) #open-marketplace { display:none !important; }
 .segmented button[aria-selected="true"] { background:var(--bg-raised); color:var(--fg-default); box-shadow:inset 0 0 0 1px var(--border-subtle); }
 .ext-list { max-height:52vh; }
 .ext-source { overflow-wrap:anywhere; }
