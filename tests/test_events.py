@@ -148,6 +148,36 @@ def test_unsubscribe_stops_delivery_and_unknown_queue_is_safe():
     assert subscription.queue.empty()
 
 
+def test_shutdown_sentinel_closes_subscribers_without_entering_replay_history():
+    bus = EventBus(max_queue_size=2, replay_size=4)
+    subscription = bus.subscribe()
+    event_id = bus.publish({"type": "reminder", "text": "last event"})
+
+    result = bus.publish(None)
+
+    assert result is None
+    assert subscription.queue.qsize() == 1
+    assert subscription.queue.get_nowait() is None
+    resumed = bus.subscribe(event_id)
+    assert resumed.replay == ()
+    assert resumed.replay_gap is None
+    assert resumed.initial_event_id == event_id
+
+
+def test_shutdown_sentinel_supersedes_a_full_subscriber_queue():
+    bus = EventBus(max_queue_size=1, replay_size=4)
+    subscription = bus.subscribe()
+    event_id = bus.publish({"type": "reminder", "text": "queued"})
+    assert subscription.queue.full()
+
+    bus.publish(None)
+
+    assert subscription.queue.qsize() == 1
+    assert subscription.queue.get_nowait() is None
+    assert bus._sequence == 1
+    assert bus.subscribe(event_id).replay == ()
+
+
 def test_publish_with_no_subscribers_is_a_noop_for_delivery():
     bus = EventBus()
     event_id = bus.publish({"a": 1})

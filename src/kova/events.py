@@ -123,9 +123,24 @@ class EventBus:
                 pass
             self._overflowed.discard(queue)
 
-    def publish(self, event: dict) -> str:
-        """Publish once and return the stable SSE ID assigned to this event."""
+    def publish(self, event: dict | None) -> str | None:
+        """Publish a replayable event, or deliver the legacy shutdown sentinel.
+
+        ``None`` has always meant "close subscribers" in the server lifecycle.
+        It is control flow, not a notification, so it must never enter replay
+        history or consume an event sequence number.
+        """
         with self._lock:
+            if event is None:
+                for queue in self._subscribers:
+                    while True:
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    queue.put_nowait(None)
+                return None
+
             self._sequence += 1
             frame = EventEnvelope(self._event_id(), self._sequence, dict(event))
             self._history.append(frame)
