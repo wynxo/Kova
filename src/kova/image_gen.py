@@ -461,7 +461,16 @@ def _managed_binary(cfg: Config) -> Path | None:
                 marker_info = marker.lstat()
                 if not stat.S_ISREG(marker_info.st_mode):
                     continue
-                if marker.read_text(encoding="ascii").strip() not in trusted_digests:
+                flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                descriptor = os.open(marker, flags)
+                with os.fdopen(descriptor, "r", encoding="ascii") as handle:
+                    opened_marker = os.fstat(handle.fileno())
+                    if (not stat.S_ISREG(opened_marker.st_mode)
+                            or (marker_info.st_dev, marker_info.st_ino)
+                            != (opened_marker.st_dev, opened_marker.st_ino)):
+                        continue
+                    digest = handle.read(65).strip()
+                if digest not in trusted_digests:
                     continue
                 for path in bundle.rglob("*"):
                     if path.name not in ENGINE_NAMES:
