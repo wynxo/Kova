@@ -218,6 +218,12 @@ fn text_of<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
+fn remote_image_server(status: Option<&Value>) -> bool {
+    status.and_then(|value| value.get("engine"))
+        .and_then(|engine| engine.get("source"))
+        .and_then(Value::as_str) == Some("server")
+}
+
 fn gib(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
 }
@@ -290,6 +296,7 @@ fn composer(s: &State) -> El {
     let status = s.images.status.as_ref();
     let active = status.map(|v| text_of(v, "active")).unwrap_or("");
     let engine_ready = status.and_then(|v| v.get("engine")).and_then(|e| e.get("ready")).and_then(Value::as_bool).unwrap_or(false);
+    let remote_backend = remote_image_server(status);
     let can_draw = !active.is_empty() && engine_ready && !s.images.drawing && !s.images.prompt.text.trim().is_empty();
     let input = text_input(&s.images.prompt, TextStyle::new(17.0, 450.0)).key("images-prompt")
         .label("Describe the picture")
@@ -332,9 +339,11 @@ fn composer(s: &State) -> El {
         .child(row().w_full().min_h(52.0).px(6.0).center_y().child(input))
         .child(row().w_full().center_y().gap(12.0).child(shapes).child(spacer())
             .child(t(note, 12.5, 480.0, FAINT).max_w(520.0).wrap())
-            .child(button))
-        .child(advanced_toggle);
-    if s.images.advanced {
+            .child(button));
+    if !remote_backend {
+        card = card.child(advanced_toggle);
+    }
+    if s.images.advanced && !remote_backend {
         let negative = text_input(&s.images.negative, TextStyle::new(13.0, 430.0)).key("images-negative")
             .label("Negative prompt").placeholder("Things to avoid (optional)", c(FAINT))
             .color(c(TEXT)).grow(1.0)
@@ -537,6 +546,15 @@ mod advanced_options_tests {
         images.seed = TextEdit::new("");
         images.steps = TextEdit::new("0");
         assert!(generation_options(&images).unwrap_err().contains("Steps"));
+    }
+
+    #[test]
+    fn remote_image_server_does_not_offer_local_engine_settings() {
+        let local = serde_json::json!({"engine": {"ready": true, "source": "managed"}});
+        let remote = serde_json::json!({"engine": {"ready": true, "source": "server"}});
+        assert!(!super::remote_image_server(Some(&local)));
+        assert!(super::remote_image_server(Some(&remote)));
+        assert!(!super::remote_image_server(None));
     }
 
     #[test]
