@@ -17,7 +17,7 @@ import json
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from kova import egress, image_gen, plugins
 from kova.config import Config
@@ -33,8 +33,8 @@ class GenerateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str = Field(min_length=1, max_length=image_gen.MAX_PROMPT)
     size: str | None = None
-    seed: int | None = None
-    steps: int | None = None
+    seed: StrictInt | None = Field(default=None, ge=0, le=2**31 - 1)
+    steps: StrictInt | None = Field(default=None, ge=1, le=60)
     negative: str | None = Field(default=None, max_length=image_gen.MAX_PROMPT)
 
 
@@ -61,8 +61,13 @@ def frame(event: dict) -> str:
 def image_tool(app: FastAPI) -> Tool:
     async def run(args: dict) -> str:
         try:
-            row = await image_gen.generate(app.state.config, engine(app), str(args.get("prompt", "")),
-                                           size=args.get("size") or None)
+            request = GenerateBody.model_validate(args)
+        except ValidationError:
+            raise ToolError("Invalid image-generation settings. Check the prompt, size, seed and steps.") from None
+        try:
+            row = await image_gen.generate(
+                app.state.config, engine(app), request.prompt, size=request.size,
+                seed=request.seed, steps=request.steps, negative=request.negative)
         except image_gen.ImageGenError as exc:
             raise ToolError(str(exc)) from None
         return (f"Saved {row['name']} ({row['width']}x{row['height']}, {row['model']}, seed {row['seed']}) "
@@ -71,21 +76,30 @@ def image_tool(app: FastAPI) -> Tool:
 
     return Tool(
         TOOL,
-        "Draw a picture on this computer from a text description, with the local image model the user "
-        "chose. Write the prompt as a vivid visual description: subject, setting, style, lighting, "
-        "composition. Takes seconds to a few minutes. Use it only when the user asks for an image.",
+        "Generate a picture with the image backend selected in Kova's Images settings. The backend "
+        "may be the local engine or a configured image server; the server may be remote, so do not "
+        "claim prompts or pictures stay on this computer when server mode is active. Write the prompt "
+        "as a vivid visual description: subject, setting, style, lighting and composition. Optional "
+        "seed, steps and negative-prompt controls are supported only by the local engine; omit them "
+        "when a configured image server is used. Use only when the user asks for an image.",
         {
             "type": "object",
             "properties": {
-                "prompt": {"type": "string", "description": "What to draw, in English, as a visual description."},
-                "size": {"type": "string", "description": "WIDTHxHEIGHT, e.g. 1024x1024 or 768x1024. Optional."},
+                "prompt": {"type": "string", "minLength": 1, "maxLength": image_gen.MAX_PROMPT,
+                           "description": "What to draw, in English, as a visual description."},
+                "size": {"type": "string", "description": "WIDTHxHEIGHT. Optional; choose a size supported by the active image model."},
+                "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647,
+                         "description": "Local engine only. Optional reproducibility seed; omit to choose one automatically."},
+                "steps": {"type": "integer", "minimum": 1, "maximum": 60,
+                          "description": "Local engine only. Optional sampling steps override (1–60)."},
+                "negative": {"type": "string", "maxLength": image_gen.MAX_PROMPT,
+                             "description": "Local engine only. Optional negative prompt describing what to avoid."},
             },
             "required": ["prompt"],
         },
         run,
         external=True,
     )
-
 
 def sync_tool(app: FastAPI) -> None:
     """Add or remove ``generate_image`` to match the plugin's state; no restart needed."""

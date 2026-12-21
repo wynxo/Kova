@@ -548,6 +548,71 @@ def test_routes_refuse_what_they_cannot_do(http):
     assert client.get("/images/gallery").json() == []
 
 
+
+def test_negative_prompt_is_not_silently_truncated(tmp_path):
+    cfg = load_config(tmp_path)
+    engine = image_gen.ImageEngine(cfg)
+    with pytest.raises(image_gen.ImageGenError, match="negative prompt"):
+        asyncio.run(image_gen.generate(cfg, engine, "a fox", negative="x" * (image_gen.MAX_PROMPT + 1)))
+
+
+def test_image_chat_tool_exposes_and_forwards_generation_controls(http, monkeypatch):
+    client, app, cfg = http
+    preview = client.post("/extensions/catalog/images/preview", json={}).json()
+    assert client.post("/extensions/install", json={"ticket": preview["ticket"]}).status_code == 200
+    tool = app.state.agent.tools[image_routes.TOOL]
+    properties = tool.parameters["properties"]
+    assert {"prompt", "size", "seed", "steps", "negative"} == set(properties)
+    assert properties["seed"]["minimum"] == 0 and properties["seed"]["maximum"] == 2147483647
+    assert properties["steps"]["minimum"] == 1 and properties["steps"]["maximum"] == 60
+
+    received = {}
+
+    async def fake_generate(config, runtime, prompt, *, size=None, seed=None, steps=None, negative=None):
+        received.update(prompt=prompt, size=size, seed=seed, steps=steps, negative=negative)
+        return {"name": "2026-12-21-120000-test.png", "width": 768, "height": 1024,
+                "model": "sd15", "seed": seed, "prompt": prompt}
+
+    monkeypatch.setattr(image_gen, "generate", fake_generate)
+    result = asyncio.run(tool.run({"prompt": "a tiny cabin in a forest", "size": "768x1024",
+                                   "seed": 0, "steps": 24, "negative": "blurry"}))
+    assert received == {"prompt": "a tiny cabin in a forest", "size": "768x1024", "seed": 0,
+                        "steps": 24, "negative": "blurry"}
+    assert "2026-12-21-120000-test.png" in result
+
+
+def test_image_chat_tool_rejects_local_options_for_configured_remote_server(http):
+    client, app, cfg = http
+    preview = client.post("/extensions/catalog/images/preview", json={}).json()
+    assert client.post("/extensions/install", json={"ticket": preview["ticket"]}).status_code == 200
+    cfg.images_server = "http://127.0.0.1:1234"
+    tool = app.state.agent.tools[image_routes.TOOL]
+    with pytest.raises(image_routes.ToolError, match="local image engine only"):
+        asyncio.run(tool.run({"prompt": "a fox", "seed": 0}))
+
+
+def test_image_chat_tool_rejects_out_of_range_generation_settings(http):
+    client, app, cfg = http
+    preview = client.post("/extensions/catalog/images/preview", json={}).json()
+    assert client.post("/extensions/install", json={"ticket": preview["ticket"]}).status_code == 200
+    tool = app.state.agent.tools[image_routes.TOOL]
+    with pytest.raises(image_routes.ToolError, match="Invalid image-generation settings"):
+        asyncio.run(tool.run({"prompt": "a fox", "steps": 61}))
+
+
+def test_image_generation_route_requires_strict_integer_controls():
+    body = image_routes.GenerateBody
+    for payload in (
+        {"prompt": "a fox", "seed": True},
+        {"prompt": "a fox", "seed": 1.5},
+        {"prompt": "a fox", "seed": "12"},
+        {"prompt": "a fox", "steps": False},
+        {"prompt": "a fox", "steps": 2.5},
+        {"prompt": "a fox", "steps": "12"},
+    ):
+        with pytest.raises(image_routes.ValidationError):
+            body.model_validate(payload)
+
 def test_the_images_plugin_switches_the_chat_tool(http):
     client, app, cfg = http
     # Read the registry afresh each time: reloading MCP servers replaces the dict.
