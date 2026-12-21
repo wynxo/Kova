@@ -1,8 +1,14 @@
 # Images
 
-Kova can draw pictures on your own computer. It measures your hardware, recommends the best
-image model that fits, downloads it only when you say so, and generates in chat or in the
-Images page of the native app. Prompts and pictures never leave the machine.
+Kova can generate pictures with a local image model, or use an explicitly configured
+OpenAI-compatible image server. Local generation is the default: Kova measures your hardware,
+recommends a model that fits, and downloads it only after you choose it. Generated pictures are
+saved in Kova Files/Images.
+
+When a configured image server is active, Kova sends the prompt (and any supplied image input)
+to that endpoint. The endpoint may be on another computer, so prompts and images can leave this
+machine. Check the endpoint before using it. The Privacy setting **Local only** blocks a server
+that is not a loopback address.
 
 ## Turn it on
 
@@ -42,6 +48,8 @@ match. A file two models share (Z-Image's VAE) is kept until neither needs it.
 
 ## The engine
 
+### Local engine (default)
+
 Kova starts `sd-server` on a free loopback port with the chosen model's files and defaults
 (steps, guidance, size), waits for it to answer, and keeps it running for the next picture.
 Switching models restarts it; stopping the server stops it. Per-picture seed, steps and a
@@ -49,9 +57,15 @@ negative prompt go to sd-server in its `<sd_cpp_extra_args>` field; Kova strips 
 anything you type so a prompt cannot change engine options. Its output goes to
 `images/engine.log` in the Kova folder.
 
-`[images] server` points at an already-running OpenAI-compatible images server instead
-(`POST /v1/images/generations`, answering with `b64_json`). Local only refuses one that is not
-on this computer.
+### Configured image server
+
+`[images] server` selects an already-running OpenAI-compatible images server
+(`POST /v1/images/generations`, answering with `b64_json`). In this mode, the local image model
+catalog and local engine are not used. Requests go to the configured endpoint and may leave the
+computer. **Local only** permits the configured server only when its address is loopback.
+
+Seed, sampling-step overrides, and negative prompts are local-engine options; Kova does not
+silently send or ignore them in configured-server mode. The server may apply its own settings.
 
 Managed engine builds are pinned like the llama.cpp engine: a release's archive names, sizes and
 SHA-256 digests, reviewed in source. Until a release is pinned, `ENGINE_BUILDS` is empty and Kova
