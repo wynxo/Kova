@@ -51,10 +51,16 @@ class BlobStore:
         self.root = Path(root)
 
     def _path(self, digest: str) -> Path:
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)):
+            raise ValueError("Invalid checkpoint blob digest.")
         return self.root / digest[:2] / digest
 
     def has(self, digest: str) -> bool:
-        return self._path(digest).is_file()
+        try:
+            return self._path(digest).is_file()
+        except ValueError:
+            return False
 
     def put(self, data: bytes) -> str:
         """Store bytes once, returning their digest; an existing blob is reused."""
@@ -81,7 +87,7 @@ class BlobStore:
             return None
         try:
             return decode(self.get(digest))
-        except (OSError, zlib.error):
+        except (OSError, ValueError, zlib.error):
             return None
 
 
