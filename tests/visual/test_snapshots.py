@@ -141,7 +141,8 @@ def kova(chromium, tmp_path_factory):
 def open_screen(page, kova, screen, theme):
     from playwright.sync_api import expect
 
-    route = "/app?layout=workbench" if screen == "workbench" else PAGES[screen]
+    # The Workbench check deliberately uses plain /app to verify the default shell.
+    route = "/app" if screen == "workbench" else PAGES[screen]
     url = kova.base_url + route
     custom = kova.theme(theme) if theme == EXAMPLE_THEME else None
     appearance = custom["appearance"] if custom else theme
