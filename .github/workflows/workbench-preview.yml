@@ -1,0 +1,44 @@
+name: Workbench preview
+
+on:
+  pull_request:
+    paths:
+      - "src/kova/web_assets/index.html"
+      - "src/kova/web_assets/workbench.*"
+      - "tests/visual/test_snapshots.py"
+      - ".github/workflows/workbench-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Render live Kova Workbench
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.64.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version-file: .python-version
+          enable-cache: true
+      - name: Install visual dependencies
+        run: uv run --locked --group visual playwright install chromium
+      - name: Render desktop and phone, then exercise a real chat turn
+        env:
+          KOVA_VISUAL_REQUIRED: "1"
+        run: uv run --locked --group visual pytest -q -m visual tests/visual/test_snapshots.py::test_workbench_layout_preview
+      - name: Upload the live-app screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: kova-workbench-preview
+          path: test-results/visual/workbench/
+          if-no-files-found: error
+          retention-days: 14
