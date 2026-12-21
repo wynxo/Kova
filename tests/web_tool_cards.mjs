@@ -16,9 +16,15 @@ class Element {
   }
   set textContent(value) { this.text = String(value); this.children = []; }
   get textContent() { return this.text + this.children.map(child => child.textContent).join(''); }
-  append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
+  append(...nodes) { for (const node of nodes) { node.parent = this; node.parentNode = this; this.children.push(node); } }
   setAttribute(key, value) { this.attrs[key] = String(value); }
-  remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+  remove() {
+    const parent = this.parentNode || this.parent;
+    if (!parent) return;
+    const index = parent.children.indexOf(this);
+    if (index >= 0) parent.children.splice(index, 1);
+    this.parent = null; this.parentNode = null;
+  }
 }
 const byClass = (node, cls) => [node, ...node.children.flatMap(child => byClass(child, cls))]
   .filter(child => child.className.split(' ').includes(cls));
