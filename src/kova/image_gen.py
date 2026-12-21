@@ -31,6 +31,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -269,6 +270,28 @@ def models_dir(cfg: Config) -> Path:
 
 def output_dir(cfg: Config) -> Path:
     return Path(cfg.files_path) / IMAGES_FOLDER
+
+
+def _safe_output_dir(cfg: Config, *, create: bool = False) -> Path | None:
+    """Resolve the managed Images folder without following a symlink at that level."""
+    folder = output_dir(cfg)
+    try:
+        if create:
+            if folder.exists() or folder.is_symlink():
+                if not stat.S_ISDIR(folder.lstat().st_mode):
+                    return None
+            else:
+                folder.mkdir(parents=True, exist_ok=True)
+        info = folder.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            return None
+        parent = folder.parent.resolve(strict=True)
+        resolved = folder.resolve(strict=True)
+        if resolved.parent != parent:
+            return None
+        return resolved
+    except (OSError, RuntimeError):
+        return None
 
 
 def _state_path(cfg: Config) -> Path:
@@ -586,8 +609,9 @@ def _slug(text: str) -> str:
 def _save(cfg: Config, data: bytes, meta: dict) -> dict:
     if not data.startswith(PNG_MAGIC) or len(data) > MAX_IMAGE_BYTES:
         raise ImageGenError("The image server did not send back a PNG picture.")
-    folder = output_dir(cfg)
-    folder.mkdir(parents=True, exist_ok=True)
+    folder = _safe_output_dir(cfg, create=True)
+    if folder is None:
+        raise ImageGenError("The managed Images folder is unsafe or cannot be created. Remove the symlink and retry.")
     stem = datetime.now().strftime("%Y-%m-%d-%H%M%S") + "-" + _slug(meta["prompt"])
     name, counter = stem + ".png", 1
     while (folder / name).exists():
@@ -680,15 +704,18 @@ def image_path(cfg: Config, name: str) -> Path | None:
     """A saved picture by name, confined to the Images folder; ``None`` otherwise."""
     if not _NAME.match(name or ""):
         return None
-    path = output_dir(cfg) / name
+    folder = _safe_output_dir(cfg)
+    if folder is None:
+        return None
+    path = folder / name
     if path.is_symlink() or not path.is_file():
         return None
     return path
 
 
 def gallery(cfg: Config, *, limit: int = 200) -> list[dict]:
-    folder = output_dir(cfg)
-    if not folder.is_dir():
+    folder = _safe_output_dir(cfg)
+    if folder is None:
         return []
     rows = []
     for path in sorted(folder.glob("*.png"), key=lambda item: item.name, reverse=True)[:limit]:
