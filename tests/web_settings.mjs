@@ -133,6 +133,8 @@ const SECTIONS = ['General', 'Chat', 'Models and providers', 'Images', 'Memory',
 const section = label => SECTIONS.indexOf(label);
 assert.deepEqual(tabs.map(tab => tab.textContent.trim()), SECTIONS);
 assert.equal(panels.length, tabs.length);
+const widgetsSetting = byClass(panels[0], 'settings-row').find(row => row.textContent.includes('Interactive widgets'));
+assert.ok(widgetsSetting, 'the opt-in widget control is listed in General');
 assert.equal(byClass(view, 'settings-nav')[0].getAttribute('role'), 'tablist');
 for (const [index, tab] of tabs.entries()) {
   const panel = view.querySelectorAll('section')[index];
@@ -182,7 +184,7 @@ assert.equal(document.activeElement, customize, 'focus returns to Customize');
 search.value = 'theme';
 search.dispatch('input', {});
 
-assert.match($('settings-search-status').textContent, /17 settings match/);
+assert.match($('settings-search-status').textContent, /18 settings match/);
 assert.equal($('settings-no-results').hidden, true);
 
 // A keyword that belongs to one row narrows to that row.

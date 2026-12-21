@@ -9,9 +9,9 @@
   // blocks a reply may write (#189), and `img` a picture Kova drew itself (#421).
   const ALLOWED_TAGS = ['p', 'br', 'strong', 'em', 'del', 'a', 'code', 'pre', 'blockquote',
     'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'table', 'thead', 'tbody',
-    'tr', 'th', 'td', 'sup', 'section', 'input', 'details', 'summary', 'span', 'img'];
+    'tr', 'th', 'td', 'sup', 'section', 'input', 'details', 'summary', 'span', 'img', 'progress'];
   const ALLOWED_ATTR = ['href', 'title', 'class', 'start', 'id', 'type', 'checked', 'disabled',
-    'aria-label', 'aria-hidden', 'open', 'data-kova-file', 'src', 'alt'];
+    'aria-label', 'aria-hidden', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'role', 'data-status', 'open', 'data-kova-file', 'src', 'alt', 'max', 'value', 'scope'];
 
   // The only image a reply may show is one Kova saved in its own Images folder.
   // Any other address would tell another host that the message was opened, so
@@ -263,6 +263,10 @@
     const code = renderer.code;
     renderer.code = function (token) {
       const info = token.lang || '';
+      if (info.trim() === 'kova-widget') {
+        const widget = window.KovaWidgets?.render(token.text || '');
+        if (widget) return widget;
+      }
       const match = /^([\w+#.-]+)(?::(\S+)|\s+(?:title|filename)=(?:"([^"]+)"|'([^']+)'|(\S+)))\s*$/.exec(info);
       if (!match) return code.call(this, token);
       const [, lang, ...names] = match;
