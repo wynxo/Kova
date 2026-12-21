@@ -180,9 +180,15 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
             image_gen.get_model(model_id)
         except image_gen.ImageGenError as exc:
             raise HTTPException(404, str(exc)) from None
-        if engine(app).status()["model"] == model_id:
-            engine(app).stop()
-        await asyncio.to_thread(image_gen.remove_model, config, model_id)
+        # Serialize with model installation, and then with generation. Without
+        # the engine lock, deletion can terminate sd-server in the middle of a
+        # request or remove model files just before a queued generation starts.
+        async with operation:
+            image_engine = engine(app)
+            async with image_engine.lock:
+                if image_engine.status()["model"] == model_id:
+                    image_engine.stop()
+                await asyncio.to_thread(image_gen.remove_model, config, model_id)
         return {"removed": model_id}
 
     @router.put("/images/active", dependencies=write)
