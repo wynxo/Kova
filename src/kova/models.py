@@ -102,9 +102,9 @@ def _find_sse_frame_delimiter(data: bytearray, *, final: bool = False) -> tuple[
 def _sse_frame_data(frame: bytes) -> str | None:
     """Extract the data fields from one complete raw SSE frame."""
     # The event-stream format permits a UTF-8 BOM at the start of the stream.
-    if frame.startswith(b'\\xef\\xbb\\xbf'):
+    if frame.startswith(b'\xef\xbb\xbf'):
         frame = frame[3:]
-    lines = frame.replace(b'\\r\\n', b'\\n').replace(b'\\r', b'\\n').split(b'\\n')
+    lines = frame.replace(b'\r\n', b'\n').replace(b'\r', b'\n').split(b'\n')
     values: list[bytes] = []
     for line in lines:
         if not line.startswith(b'data:'):
@@ -115,7 +115,7 @@ def _sse_frame_data(frame: bytes) -> str | None:
         values.append(value)
     if not values:
         return None
-    return b'\\n'.join(values).decode('utf-8', errors='replace')
+    return b'\n'.join(values).decode('utf-8', errors='replace')
 
 
 async def _iter_raw_sse_data(response: httpx.Response, cursor: list[int]) -> AsyncIterator[str]:
