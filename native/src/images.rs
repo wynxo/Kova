@@ -1,7 +1,7 @@
 //! Image generation through Kova's local engine or an explicitly configured image server. The
 //! page shows the active backend, available local models, a prompt composer, and the saved gallery.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::{El, Pixels, ScrollSpec, SurfaceFit, TextEdit, TextStyle, col, el, row, spacer, text_input};
 use serde_json::Value;
@@ -9,6 +9,19 @@ use serde_json::Value;
 use crate::gfx::{GLOW, GRAIN, GRAIN_GRADIENT, MESH, SHIMMER, fx};
 use crate::style::*;
 use crate::State;
+
+/// Keep native decoding consistent with the server's accepted PNG dimensions.
+const MAX_IMAGE_DIMENSION: u32 = 8_192;
+const MAX_IMAGE_PIXELS: u64 = 40_000_000;
+const MAX_DECODE_BYTES: usize = (MAX_IMAGE_PIXELS as usize) * 4;
+
+fn image_dimensions_supported(width: u32, height: u32) -> bool {
+    width > 0
+        && height > 0
+        && width <= MAX_IMAGE_DIMENSION
+        && height <= MAX_IMAGE_DIMENSION
+        && u64::from(width) * u64::from(height) <= MAX_IMAGE_PIXELS
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Shape {
@@ -48,6 +61,10 @@ pub struct Images {
     pub status: Option<Value>,
     pub gallery: Vec<Value>,
     pub thumbs: HashMap<String, Pixels>,
+    /// Names in the current thumbnail fetch batch; prevents duplicate requests.
+    pub loading_thumbs: HashSet<String>,
+    /// Failed names are skipped until the gallery is explicitly refreshed.
+    pub failed_thumbs: HashSet<String>,
     pub prompt: TextEdit,
     pub shape: Shape,
     pub advanced: bool,
@@ -72,27 +89,60 @@ pub fn refresh(s: &mut State) {
         }
         if let Ok(gallery) = gallery {
             s.images.gallery = gallery;
+            s.images.failed_thumbs.clear();
             load_thumbs(s);
         }
     });
 }
 
-/// Fetch and decode pictures not shown yet, a few at a time, off the UI thread.
-fn load_thumbs(s: &mut State) {
-    let wanted: Vec<String> = s.images.gallery.iter()
+/// Pick the next batch without duplicating loaded, failed or in-flight thumbnails.
+fn next_thumbnail_batch(
+    gallery: &[Value],
+    loaded: &HashSet<String>,
+    loading: &HashSet<String>,
+    failed: &HashSet<String>,
+) -> Vec<String> {
+    if !loading.is_empty() {
+        return Vec::new();
+    }
+    gallery.iter()
         .filter_map(|row| row.get("name").and_then(Value::as_str).map(str::to_owned))
-        .filter(|name| !s.images.thumbs.contains_key(name))
+        .filter(|name| !loaded.contains(name) && !loading.contains(name) && !failed.contains(name))
         .take(24)
-        .collect();
+        .collect()
+}
+
+/// Fetch and decode pictures in sequential batches off the UI thread.
+fn load_thumbs(s: &mut State) {
+    let loaded: HashSet<String> = s.images.thumbs.keys().cloned().collect();
+    let wanted = next_thumbnail_batch(
+        &s.images.gallery, &loaded, &s.images.loading_thumbs, &s.images.failed_thumbs,
+    );
+    if wanted.is_empty() {
+        return;
+    }
+    for name in &wanted {
+        s.images.loading_thumbs.insert(name.clone());
+    }
     for name in wanted {
         crate::call(s, {
             let name = name.clone();
             move |api| api.picture(&name).ok().and_then(|bytes| decode(&bytes))
         }, move |s, decoded| {
+            s.images.loading_thumbs.remove(&name);
             if let Some((w, h, rgba)) = decoded {
                 let pixels = Pixels::new();
                 pixels.set(w, h, rgba);
-                s.images.thumbs.insert(name, pixels);
+                s.images.thumbs.insert(name.clone(), pixels);
+                s.images.failed_thumbs.remove(&name);
+            } else {
+                // A missing or invalid image must not be retried forever while
+                // the same gallery is active. A later refresh clears this set.
+                s.images.failed_thumbs.insert(name.clone());
+            }
+            // Start the next group only after every request in this one settles.
+            if s.images.loading_thumbs.is_empty() {
+                load_thumbs(s);
             }
         });
     }
@@ -103,7 +153,15 @@ pub fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
-    let mut buffer = vec![0; reader.output_buffer_size()?];
+    let dimensions = reader.info();
+    if !image_dimensions_supported(dimensions.width, dimensions.height) {
+        return None;
+    }
+    let output_size = reader.output_buffer_size()?;
+    if output_size > MAX_DECODE_BYTES {
+        return None;
+    }
+    let mut buffer = vec![0; output_size];
     let info = reader.next_frame(&mut buffer).ok()?;
     let data = &buffer[..info.buffer_size()];
     let rgba = match info.color_type {
@@ -625,5 +683,61 @@ mod advanced_options_tests {
         let mut images = Images::default();
         images.negative = TextEdit::new("é".repeat(2_001));
         assert!(generation_options(&images).unwrap_err().contains("negative prompt"));
+    }
+}
+
+
+
+#[cfg(test)]
+mod thumbnail_batch_tests {
+    use std::collections::HashSet;
+
+    use serde_json::json;
+
+    use super::{image_dimensions_supported, next_thumbnail_batch};
+
+    #[test]
+    fn png_dimensions_match_the_server_image_limits_before_allocation() {
+        assert!(image_dimensions_supported(8_192, 4_882));
+        assert!(image_dimensions_supported(1, 1));
+        assert!(!image_dimensions_supported(0, 1));
+        assert!(!image_dimensions_supported(1, 0));
+        assert!(!image_dimensions_supported(8_193, 1));
+        assert!(!image_dimensions_supported(8_192, 8_192));
+        assert!(!image_dimensions_supported(u32::MAX, u32::MAX));
+    }
+
+    #[test]
+    fn gallery_thumbnails_load_in_sequential_batches_of_twenty_four() {
+        let gallery: Vec<_> = (0..35).map(|i| json!({"name": format!("image-{i}.png")})).collect();
+        let loaded: HashSet<String> = ["image-0.png", "image-2.png"].into_iter().map(str::to_owned).collect();
+        let loading = HashSet::new();
+        let failed = HashSet::new();
+
+        let first = next_thumbnail_batch(&gallery, &loaded, &loading, &failed);
+        assert_eq!(first.len(), 24);
+        assert!(!first.contains(&"image-0.png".to_owned()));
+        assert!(!first.contains(&"image-2.png".to_owned()));
+
+        let pending: HashSet<String> = first.iter().cloned().collect();
+        assert!(next_thumbnail_batch(&gallery, &loaded, &pending, &failed).is_empty());
+
+        let mut loaded = loaded;
+        loaded.extend(first);
+        let second = next_thumbnail_batch(&gallery, &loaded, &HashSet::new(), &failed);
+        assert_eq!(second.len(), 9);
+        assert!(second.iter().all(|name| !loaded.contains(name)));
+    }
+
+    #[test]
+    fn failed_thumbnails_are_skipped_until_the_gallery_is_refreshed() {
+        let gallery: Vec<_> = (0..30).map(|i| json!({"name": format!("image-{i}.png")})).collect();
+        let loaded = HashSet::new();
+        let loading = HashSet::new();
+        let failed: HashSet<String> = ["image-0.png".to_owned()].into_iter().collect();
+
+        let batch = next_thumbnail_batch(&gallery, &loaded, &loading, &failed);
+        assert_eq!(batch.len(), 24);
+        assert!(!batch.contains(&"image-0.png".to_owned()));
     }
 }
