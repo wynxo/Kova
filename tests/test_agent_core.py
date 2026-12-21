@@ -296,8 +296,9 @@ def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sand
         assert stderr == 'warning\n'
         assert [event['sequence'] for event in chunks] == sorted(event['sequence'] for event in chunks)
         assert events[result_index]['ok']
-        assert 'first\n' in events[result_index]['output'] and 'second\n' in events[result_index]['output']
-        assert 'warning\n' in events[result_index]['output']
+        final_output = events[result_index]['output'].replace('\\r\\n', '\\n')
+        assert 'first\\n' in final_output and 'second\\n' in final_output
+        assert 'warning\\n' in final_output
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
