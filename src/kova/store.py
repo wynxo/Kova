@@ -32,6 +32,10 @@ _UNSET: object = object()
 CHAT_KINDS = ("chat", "bot", "group")
 MAX_GROUP_MEMBERS = 8
 
+# SQLite schema migrations must not race when worker threads lazily open the
+# same database (for example, two first egress observations in parallel).
+_STORE_SCHEMA_LOCK = threading.RLock()
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -184,15 +188,20 @@ class Store:
         self._temporary = None
         if not self._memory_only:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        # Give another process time to finish a short schema/data transaction
+        # rather than failing immediately during concurrent first-run startup.
+        self._conn = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
         self._conn.execute("PRAGMA temp_store = MEMORY")
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.RLock()
-        self._create_tables()
         self.fts_enabled = False
-        if not self._memory_only:
-            self._setup_fts()
+        # The per-instance query lock cannot protect two Store objects opening
+        # the same file at once. Serialize schema creation/migrations in-process.
+        with _STORE_SCHEMA_LOCK:
+            self._create_tables()
+            if not self._memory_only:
+                self._setup_fts()
 
     @staticmethod
     def is_ephemeral(chat_id: str) -> bool:
