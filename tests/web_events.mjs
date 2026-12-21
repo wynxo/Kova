@@ -33,7 +33,10 @@ class FakeEventSource {
   static CONNECTING = 0; static OPEN = 1; static CLOSED = 2;
   constructor(url) { this.url = url; this.readyState = 0; this.listeners = {}; this.closed = false; sources.push(this); }
   addEventListener(type, fn) { this.listeners[type] = fn; }
-  emit(type, data) { if (type === 'open') this.readyState = 1; this.listeners[type]?.({data: JSON.stringify(data ?? {})}); }
+  emit(type, data, lastEventId = '') {
+    if (type === 'open') this.readyState = 1;
+    this.listeners[type]?.({data: JSON.stringify(data ?? {}), lastEventId});
+  }
   fail(readyState) { this.readyState = readyState; this.onerror?.(); }
   close() { this.closed = true; this.readyState = 2; }
 }
@@ -82,11 +85,11 @@ assert.equal(sources.length, 1, 'start() opens the live stream');
 assert.equal(sources[0].url, '/events');
 assert.equal(shown(), false, 'a healthy link is not announced');
 assert.ok(!chipTitle().includes('offline'), chipTitle());
-sources[0].emit('open'); sources[0].emit('ping');
+sources[0].emit('open'); sources[0].emit('ping', {}, 'server-a:0');
 timers.length = 0;  // the startup health timer is checked on its own below
 
 // A reminder arrives as a toast.
-sources[0].emit('reminder', {text: 'Stretch'});
+sources[0].emit('reminder', {text: 'Stretch'}, 'server-a:1');
 assert.ok($('toasts').textContent.includes('Stretch'));
 
 // 1. Network blip: the browser retries by itself (CONNECTING). Routine
@@ -114,20 +117,26 @@ assert.equal(sources.length, 1, 'no stream is opened while the server is down');
 unreachable = false;
 await runTimers();
 assert.equal(sources.length, 2, 'the stream reopens once the server answers');
+assert.equal(sources[1].url, '/events?after=server-a%3A1', 'a replacement EventSource resumes after the last delivered ID');
 sources[1].emit('open'); await tick();
 assert.equal(shown(), false, 'background retries never painted a notice');
 timers.length = 0;
 
 // 3. A stream that stops pinging (a phone that slept) is replaced.
-sources[1].emit('ping');
+sources[1].emit('ping', {}, 'server-a:2');
 clock += 50_000;
 sandbox.document.listeners.visibilitychange(); await tick();
 assert.ok(sources[1].closed);
 assert.equal(shown(), false);
 await runTimers();
 assert.equal(sources.length, 3);
-sources[2].emit('open'); sources[2].emit('ping'); await tick();
+assert.equal(sources[2].url, '/events?after=server-a%3A2', 'stale-stream replacement keeps the latest cursor');
+sources[2].emit('open'); sources[2].emit('ping', {}, 'server-a:3'); await tick();
 timers.length = 0;
+const beforeGap = requests.length;
+sources[2].emit('replay_gap', {reason: 'replay-window-expired'}, 'server-a:3');
+await tick();
+assert.ok(requests.slice(beforeGap).includes('/chats'), 'a replay gap triggers an authoritative chat resync');
 
 // 3b. A known-offline model is a detail of the model chip, with how old the
 // check is; it is never a banner, because nothing the user did has failed.
