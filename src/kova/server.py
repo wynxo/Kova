@@ -546,9 +546,10 @@ class _ModelHealth:
                 await task
 
 
-def _sse(event: dict) -> str:
-    """One SSE frame for an event."""
-    return f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
+def _sse(event: dict, event_id: str | None = None) -> str:
+    """One SSE frame; an optional ID lets EventSource resume without duplicates."""
+    cursor = f"id: {event_id}\\n" if event_id is not None else ""
+    return f"{cursor}event: {event['type']}\\ndata: {json.dumps(event)}\\n\\n"
 
 
 async def _require_bearer(request: Request) -> None:
@@ -2483,25 +2484,37 @@ def create_app(
         return {"results": results}
 
     @api.get("/events")
-    async def events() -> StreamingResponse:
-        queue = app.state.bus.subscribe()
+    async def events(request: Request) -> StreamingResponse:
+        # Native EventSource reconnects send Last-Event-ID automatically.
+        # When this page creates a replacement EventSource after a hard close,
+        # its query cursor carries the same value across the new object.
+        last_event_id = request.headers.get("last-event-id") or request.query_params.get("after")
+        subscription = app.state.bus.subscribe(last_event_id)
+        queue = subscription.queue
         keepalive = app.state.events_keepalive
 
         async def stream() -> AsyncIterator[str]:
             try:
-                # A ping right away and then every ``keepalive`` seconds lets a
-                # browser tell a quiet stream from a dead one (a sleeping phone,
-                # a changed Wi-Fi, a server that vanished without closing).
-                yield _sse({"type": "ping"})
+                if subscription.replay_gap is not None:
+                    # The cursor is no longer replayable (or belongs to an old
+                    # server process). The client must refresh authoritative
+                    # chat/reminder state instead of assuming it saw everything.
+                    yield _sse({"type": "replay_gap", "reason": subscription.replay_gap},
+                               subscription.initial_event_id)
+                else:
+                    # Establish a starting cursor even when no events have yet
+                    # been delivered; that makes overflow before the first event
+                    # recoverable through the normal EventSource reconnect path.
+                    yield _sse({"type": "ping"}, subscription.initial_event_id)
                 while True:
                     try:
-                        event = await asyncio.wait_for(queue.get(), keepalive)
+                        frame = await asyncio.wait_for(queue.get(), keepalive)
                     except TimeoutError:
                         yield _sse({"type": "ping"})
                         continue
-                    if event is None:  # server shutting down
+                    if frame is None:  # queue overflow or server shutdown
                         return
-                    yield _sse(event)
+                    yield _sse(frame.event, frame.event_id)
             finally:
                 app.state.bus.unsubscribe(queue)
 
