@@ -279,14 +279,15 @@ async def test_tool_wire_metadata_survives_store_and_next_round(setup):
     assert saved['tool_calls'][0]['extra_content'] == assistant['tool_calls'][0]['extra_content']
 
 
-async def test_tool_argument_snapshots_arrive_before_execution_with_full_result(setup):
+async def test_tool_argument_snapshots_are_coalesced_but_final_state_arrives_before_execution(setup):
     setup[3]['inspect_test'] = Tool('inspect_test', 'test', {'type': 'object'}, lambda args: 'x' * 1000)
-    events, _ = await run(setup, [[{'reasoning_content': 'thinking now'},
-                                  *tool('inspect_test', {'content': 'hello'}, chunk_size=1)], text('done')])
+    fragments = tool('inspect_test', {'content': 'hello'}, chunk_size=1)
+    events, _ = await run(setup, [[{'reasoning_content': 'thinking now'}, *fragments], text('done')])
     drafts = [e for e in events if e['type'] == 'tool_call_delta']
-    assert len(drafts) > 10
-    assert drafts[-1]['arguments'] == '{"content": "hello"}'
-    assert events.index(drafts[-1]) < next(i for i, e in enumerate(events) if e['type'] == 'tool_call')
+    complete_index = next(i for i, e in enumerate(events) if e['type'] == 'tool_call')
+    assert 1 <= len(drafts) < len(fragments) + 1, 'rapid token-sized snapshots are coalesced'
+    assert drafts[-1]['arguments'] == '{"content": "hello"}', 'the final snapshot is flushed before execution'
+    assert events.index(drafts[-1]) < complete_index
     result = next(e for e in events if e['type'] == 'tool_result')
     assert result['output'] == 'x' * 1000 and len(result['summary']) == 200
     assert events[0] == {'type': 'reasoning', 'text': 'thinking now'}
