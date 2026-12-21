@@ -18,6 +18,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import os
+import stat
 import tempfile
 import zlib
 from pathlib import Path
@@ -50,10 +51,16 @@ class BlobStore:
         self.root = Path(root)
 
     def _path(self, digest: str) -> Path:
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)):
+            raise ValueError("Invalid checkpoint blob digest.")
         return self.root / digest[:2] / digest
 
     def has(self, digest: str) -> bool:
-        return self._path(digest).is_file()
+        try:
+            return self._path(digest).is_file()
+        except ValueError:
+            return False
 
     def put(self, data: bytes) -> str:
         """Store bytes once, returning their digest; an existing blob is reused."""
@@ -80,7 +87,7 @@ class BlobStore:
             return None
         try:
             return decode(self.get(digest))
-        except (OSError, zlib.error):
+        except (OSError, ValueError, zlib.error):
             return None
 
 
@@ -221,10 +228,65 @@ def revert_plan(rows: list[dict], checkpoint_id: int) -> list[tuple[str, str | N
     return list(plan.items())
 
 
+def _restore_target(base: Path, relative: str) -> Path:
+    """Resolve a checkpoint path without traversing links or leaving its root."""
+    if not isinstance(relative, str) or not relative or "\x00" in relative:
+        raise ValueError("Checkpoint path is empty or invalid.")
+    rel = Path(relative)
+    if rel.is_absolute() or rel.anchor or any(part in ("..", "") for part in rel.parts):
+        raise ValueError("Checkpoint path is outside the working folder.")
+    if not rel.parts:
+        raise ValueError("Checkpoint path does not name a file.")
+
+    target = base
+    for index, part in enumerate(rel.parts):
+        target = target / part
+        try:
+            info = target.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError("Checkpoint path crosses a symbolic link.")
+        if index < len(rel.parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            raise ValueError("A checkpoint parent is not a directory.")
+        if index == len(rel.parts) - 1 and not stat.S_ISREG(info.st_mode):
+            raise ValueError("Checkpoint target is not a regular file.")
+
+    try:
+        if not target.parent.resolve(strict=False).is_relative_to(base):
+            raise ValueError("Checkpoint path is outside the working folder.")
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Checkpoint path cannot be resolved safely.") from exc
+    return target
+
+
+def _restore_parent(base: Path, parent: Path) -> None:
+    """Create missing parent directories one component at a time, refusing links."""
+    if not parent.is_relative_to(base):
+        raise ValueError("Checkpoint parent is outside the working folder.")
+    base.mkdir(parents=True, exist_ok=True)
+    if not stat.S_ISDIR(base.lstat().st_mode):
+        raise ValueError("Checkpoint root is not a directory.")
+    current = base
+    for part in parent.relative_to(base).parts:
+        current = current / part
+        try:
+            current.mkdir()
+        except FileExistsError:
+            pass
+        if not stat.S_ISDIR(current.lstat().st_mode):
+            raise ValueError("Checkpoint parent is not a real directory.")
+
+
 def _write(target: Path, data: bytes) -> None:
-    """Replace a file atomically, keeping its permissions when it already exists."""
-    mode = target.stat().st_mode & 0o7777 if target.exists() else None
-    target.parent.mkdir(parents=True, exist_ok=True)
+    """Replace a validated regular file atomically, keeping its permissions."""
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        info = None
+    if info is not None and not stat.S_ISREG(info.st_mode):
+        raise ValueError("Checkpoint target is not a regular file.")
+    mode = stat.S_IMODE(info.st_mode) if info is not None else None
     handle, temporary = tempfile.mkstemp(prefix=".kova-restore-", dir=target.parent)
     try:
         with os.fdopen(handle, "wb") as stream:
@@ -238,26 +300,36 @@ def _write(target: Path, data: bytes) -> None:
 
 
 def apply_restore(root: Path, plan: list[tuple[str, str | None]], blobs: BlobStore) -> dict:
-    """Put the working folder back: write recorded contents, remove created files.
+    """Put the working folder back without following symlinks in checkpoint paths.
 
-    Only paths recorded by the reverted checkpoints are touched; every other
-    file in the folder, and the user's git state, is left exactly as it is.
+    Only recorded paths are touched. Missing parent directories are recreated
+    for restored files; symlinked parents, symlinked targets and traversal paths
+    are reported as failures rather than redirected outside the working folder.
     """
-    base = Path(root).resolve()
+    raw_base = Path(root).expanduser().absolute()
+    base = raw_base.resolve()
     restored: list[str] = []
     deleted: list[str] = []
     failed: list[dict] = []
     for relative, digest in plan:
-        target = base / relative
         try:
+            if raw_base.is_symlink():
+                raise ValueError("The checkpoint working folder is a symbolic link.")
+            base = raw_base.resolve()
+            target = _restore_target(base, relative)
             if digest is None:
-                if target.is_file() or target.is_symlink():
-                    target.unlink()
-                    deleted.append(relative)
+                try:
+                    target.lstat()
+                except FileNotFoundError:
+                    continue
+                target.unlink()
+                deleted.append(relative)
             else:
+                _restore_parent(base, target.parent)
+                target = _restore_target(base, relative)
                 _write(target, blobs.get(digest))
                 restored.append(relative)
-        except (OSError, zlib.error) as exc:
+        except (OSError, TypeError, ValueError, zlib.error) as exc:
             failed.append({"path": relative, "error": str(exc)})
     return {"restored": restored, "deleted": deleted, "failed": failed}
 
