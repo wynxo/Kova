@@ -2,6 +2,7 @@
 //! page shows the active backend, available local models, a prompt composer, and the saved gallery.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 use rune::{El, Pixels, ScrollSpec, SurfaceFit, TextEdit, TextStyle, col, el, row, spacer, text_input};
 use serde_json::Value;
@@ -13,7 +14,25 @@ use crate::State;
 /// Keep native decoding consistent with the server's accepted PNG dimensions.
 const MAX_IMAGE_DIMENSION: u32 = 8_192;
 const MAX_IMAGE_PIXELS: u64 = 40_000_000;
+/// Hard ceiling for the one interlaced preview frame buffer (160 MB).
 const MAX_DECODE_BYTES: usize = (MAX_IMAGE_PIXELS as usize) * 4;
+
+/// The gallery retains small RGBA previews, never original-resolution pixel buffers.
+const MAX_THUMBNAIL_DIMENSION: u32 = 256;
+const MAX_THUMBNAIL_BYTES: usize =
+    (MAX_THUMBNAIL_DIMENSION as usize) * (MAX_THUMBNAIL_DIMENSION as usize) * 4;
+
+/// Full-resolution pixels are fetched only while an image is open.
+const MAX_FULL_IMAGE_BYTES: usize = 80 * 1024 * 1024;
+const MAX_FULL_IMAGE_PIXELS: u64 = (MAX_FULL_IMAGE_BYTES / 4) as u64;
+
+/// Upper bound for PNG decoder-owned scratch/intermediate allocations. This does not
+/// include caller-owned output pixels, which are separately capped above.
+const MAX_DECODER_BYTES: usize = 8 * 1024 * 1024;
+
+/// PNG decoding is serialized across thumbnail workers and full-size viewer requests.
+/// This bounds aggregate in-flight decoder memory independently of the HTTP batch size.
+static IMAGE_DECODE_LOCK: Mutex<()> = Mutex::new(());
 
 fn image_dimensions_supported(width: u32, height: u32) -> bool {
     width > 0
@@ -75,8 +94,14 @@ pub struct Images {
     pub error: Option<String>,
     /// A model downloading: id, bytes done, bytes in all.
     pub installing: Option<(String, u64, u64)>,
-    /// The picture shown full size.
+    /// The picture shown in the full-size viewer.
     pub open: Option<String>,
+    /// Full-resolution pixels for the currently open image, loaded on demand.
+    pub full_image: Option<(String, Pixels)>,
+    /// At most one full-resolution image fetch/decode is in flight.
+    pub loading_full_image: Option<String>,
+    /// Safe, user-facing explanation when a full-resolution image cannot be loaded.
+    pub full_image_error: Option<String>,
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -148,30 +173,234 @@ fn load_thumbs(s: &mut State) {
     }
 }
 
-/// A PNG as RGBA8.
-pub fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+fn checked_png_decoder(
+    bytes: &[u8],
+) -> Option<(png::Decoder<std::io::Cursor<&[u8]>>, u32, u32, bool)> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_ignore_text_chunk(true);
+    decoder.set_ignore_iccp_chunk(true);
+    decoder.set_limits(png::Limits { bytes: MAX_DECODER_BYTES });
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().ok()?;
-    let dimensions = reader.info();
-    if !image_dimensions_supported(dimensions.width, dimensions.height) {
+
+    // Read only IHDR first. Reject hostile dimensions before read_info() or any
+    // frame-sized output calculation/allocation can occur.
+    let (width, height, interlaced) = {
+        let header = decoder.read_header_info().ok()?;
+        (header.width, header.height, header.interlaced)
+    };
+    if !image_dimensions_supported(width, height) {
         return None;
     }
-    let output_size = reader.output_buffer_size()?;
-    if output_size > MAX_DECODE_BYTES {
-        return None;
-    }
-    let mut buffer = vec![0; output_size];
-    let info = reader.next_frame(&mut buffer).ok()?;
-    let data = &buffer[..info.buffer_size()];
-    let rgba = match info.color_type {
-        png::ColorType::Rgba => data.to_vec(),
-        png::ColorType::Rgb => data.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
-        png::ColorType::GrayscaleAlpha => data.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
-        png::ColorType::Grayscale => data.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+    Some((decoder, width, height, interlaced))
+}
+
+fn full_image_dimensions_supported(width: u32, height: u32) -> bool {
+    image_dimensions_supported(width, height)
+        && u64::from(width) * u64::from(height) <= MAX_FULL_IMAGE_PIXELS
+}
+
+fn rgba_pixel(data: &[u8], index: usize, color: png::ColorType) -> Option<[u8; 4]> {
+    let channels = match color {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Grayscale => 1,
         _ => return None,
     };
-    Some((info.width, info.height, rgba))
+    let start = index.checked_mul(channels)?;
+    let pixel = data.get(start..start.checked_add(channels)?)?;
+    Some(match color {
+        png::ColorType::Rgba => [pixel[0], pixel[1], pixel[2], pixel[3]],
+        png::ColorType::Rgb => [pixel[0], pixel[1], pixel[2], 255],
+        png::ColorType::GrayscaleAlpha => [pixel[0], pixel[0], pixel[0], pixel[1]],
+        png::ColorType::Grayscale => [pixel[0], pixel[0], pixel[0], 255],
+        _ => return None,
+    })
+}
+
+fn thumbnail_dimensions(width: u32, height: u32) -> (u32, u32, u32) {
+    let scale = width.div_ceil(MAX_THUMBNAIL_DIMENSION)
+        .max(height.div_ceil(MAX_THUMBNAIL_DIMENSION))
+        .max(1);
+    (width.div_ceil(scale), height.div_ceil(scale), scale)
+}
+
+fn thumbnail_from_frame(
+    width: u32,
+    height: u32,
+    line_size: usize,
+    color: png::ColorType,
+    data: &[u8],
+) -> Option<(u32, u32, Vec<u8>)> {
+    let (thumb_width, thumb_height, scale) = thumbnail_dimensions(width, height);
+    let output_size = (thumb_width as usize)
+        .checked_mul(thumb_height as usize)?
+        .checked_mul(4)?;
+    if output_size > MAX_THUMBNAIL_BYTES {
+        return None;
+    }
+
+    let mut rgba = Vec::with_capacity(output_size);
+    for y in (0..height).step_by(scale as usize) {
+        let start = (y as usize).checked_mul(line_size)?;
+        let row = data.get(start..start.checked_add(line_size)?)?;
+        for x in (0..width).step_by(scale as usize) {
+            rgba.extend_from_slice(&rgba_pixel(row, x as usize, color)?);
+        }
+    }
+    (rgba.len() == output_size).then_some((thumb_width, thumb_height, rgba))
+}
+
+/// Decode a PNG to a bounded RGBA8 gallery preview. Non-interlaced images are
+/// processed one row at a time. Interlaced images use a capped frame buffer;
+/// the global lock ensures only one such allocation can be active at once.
+pub fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let _guard = IMAGE_DECODE_LOCK.lock().ok()?;
+    let (decoder, width, height, interlaced) = checked_png_decoder(bytes)?;
+    let mut reader = decoder.read_info().ok()?;
+
+    if interlaced {
+        let output_size = reader.output_buffer_size()?;
+        if output_size > MAX_DECODE_BYTES {
+            return None;
+        }
+        let mut buffer = vec![0; output_size];
+        let info = reader.next_frame(&mut buffer).ok()?;
+        reader.finish().ok()?;
+        return thumbnail_from_frame(
+            info.width,
+            info.height,
+            info.line_size,
+            info.color_type,
+            &buffer[..info.buffer_size()],
+        );
+    }
+
+    let (color, _) = reader.output_color_type();
+    let (thumb_width, thumb_height, scale) = thumbnail_dimensions(width, height);
+    let output_size = (thumb_width as usize)
+        .checked_mul(thumb_height as usize)?
+        .checked_mul(4)?;
+    if output_size > MAX_THUMBNAIL_BYTES {
+        return None;
+    }
+    let mut rgba = Vec::with_capacity(output_size);
+    let mut row_number = 0u32;
+    while let Some(row) = reader.next_row().ok()? {
+        if row_number % scale == 0 {
+            for x in (0..width).step_by(scale as usize) {
+                rgba.extend_from_slice(&rgba_pixel(row.data(), x as usize, color)?);
+            }
+        }
+        row_number += 1;
+    }
+    if row_number != height || rgba.len() != output_size {
+        return None;
+    }
+    reader.finish().ok()?;
+    Some((thumb_width, thumb_height, rgba))
+}
+
+/// Decode the selected gallery image at its original resolution. The viewer
+/// has its own explicit pixel budget; oversized images keep their bounded preview.
+fn decode_full(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let _guard = IMAGE_DECODE_LOCK.lock().ok()?;
+    let (decoder, width, height, interlaced) = checked_png_decoder(bytes)?;
+    if !full_image_dimensions_supported(width, height) {
+        return None;
+    }
+    let mut reader = decoder.read_info().ok()?;
+
+    if interlaced {
+        let output_size = reader.output_buffer_size()?;
+        if output_size > MAX_FULL_IMAGE_BYTES {
+            return None;
+        }
+        let mut buffer = vec![0; output_size];
+        let info = reader.next_frame(&mut buffer).ok()?;
+        reader.finish().ok()?;
+        let data = &buffer[..info.buffer_size()];
+        let rgba_size = (info.width as usize)
+            .checked_mul(info.height as usize)?
+            .checked_mul(4)?;
+        if rgba_size > MAX_FULL_IMAGE_BYTES {
+            return None;
+        }
+        let mut rgba = Vec::with_capacity(rgba_size);
+        for y in 0..info.height {
+            let start = (y as usize).checked_mul(info.line_size)?;
+            let row = data.get(start..start.checked_add(info.line_size)?)?;
+            for x in 0..info.width {
+                rgba.extend_from_slice(&rgba_pixel(row, x as usize, info.color_type)?);
+            }
+        }
+        return (rgba.len() == rgba_size).then_some((info.width, info.height, rgba));
+    }
+
+    let (color, _) = reader.output_color_type();
+    let output_size = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    if output_size > MAX_FULL_IMAGE_BYTES {
+        return None;
+    }
+    let mut rgba = Vec::with_capacity(output_size);
+    let mut row_number = 0u32;
+    while let Some(row) = reader.next_row().ok()? {
+        for x in 0..width {
+            rgba.extend_from_slice(&rgba_pixel(row.data(), x as usize, color)?);
+        }
+        row_number += 1;
+    }
+    if row_number != height || rgba.len() != output_size {
+        return None;
+    }
+    reader.finish().ok()?;
+    Some((width, height, rgba))
+}
+
+/// Request a full-resolution copy only after the user opens a gallery item.
+/// A second selection waits for the current request instead of creating a queue
+/// of large decoded frames.
+fn request_full_image(s: &mut State, name: String) {
+    if s.images.loading_full_image.is_some() {
+        return;
+    }
+    s.images.loading_full_image = Some(name.clone());
+    crate::call(s, {
+        let requested = name.clone();
+        move |api| api.picture(&requested).ok().and_then(|bytes| decode_full(&bytes))
+    }, move |s, result| {
+        s.images.loading_full_image = None;
+        if s.images.open.as_deref() == Some(name.as_str()) {
+            match result {
+                Some((width, height, rgba)) => {
+                    let pixels = Pixels::new();
+                    pixels.set(width, height, rgba);
+                    s.images.full_image = Some((name.clone(), pixels));
+                    s.images.full_image_error = None;
+                }
+                None => {
+                    s.images.full_image_error = Some(
+                        "The full-size image exceeds the viewer's memory limit or could not be decoded. Showing the preview.".into()
+                    );
+                }
+            }
+        }
+        if let Some(next) = s.images.open.clone() {
+            if s.images.full_image.as_ref().map(|(loaded, _)| loaded.as_str()) != Some(next.as_str()) {
+                request_full_image(s, next);
+            }
+        }
+    });
+}
+
+fn open_image(s: &mut State, name: &str) {
+    s.images.open = Some(name.to_owned());
+    if s.images.full_image.as_ref().map(|(loaded, _)| loaded.as_str()) == Some(name) {
+        return;
+    }
+    s.images.full_image = None;
+    s.images.full_image_error = None;
+    request_full_image(s, name.to_owned());
 }
 
 fn generation_options(images: &Images) -> Result<(Option<u32>, Option<u32>, Option<String>), String> {
@@ -562,7 +791,7 @@ fn gallery(s: &State) -> El {
                 .child(picture)
                 .hover_border(ca(0xffffff, 0.3)).press_scale(0.98)
                 .role("button").label(text_of(row_, "prompt").to_owned()).focusable(true)
-                .on_press(move |s: &mut State| s.images.open = Some(open.clone())), 0.8))
+                .on_press(move |s: &mut State| open_image(s, &open)), 0.8))
             .child(t(text_of(row_, "prompt").to_owned(), 12.5, 450.0, MUTED).w_full().wrap().max_lines(2)));
     }
     let mut section = col().w_full().gap(16.0).child(t("Your pictures", 22.0, 660.0, TEXT));
@@ -578,7 +807,11 @@ fn gallery(s: &State) -> El {
 
 fn viewer(s: &State, name: &str) -> El {
     let row_ = s.images.gallery.iter().find(|r| text_of(r, "name") == name);
-    let picture = match s.images.thumbs.get(name) {
+    let full_image = s.images.full_image.as_ref()
+        .filter(|(loaded, _)| loaded.as_str() == name)
+        .map(|(_, pixels)| pixels);
+    let picture_pixels = full_image.or_else(|| s.images.thumbs.get(name));
+    let picture = match picture_pixels {
         Some(pixels) => el().size(640.0, 640.0).radius(20.0).clip_rounded(20.0).pixels_fit(pixels, SurfaceFit::Fit),
         None => el().size(640.0, 640.0).radius(20.0).fill(c(RAISED)),
     };
@@ -592,9 +825,19 @@ fn viewer(s: &State, name: &str) -> El {
             .child(t(format!("Seed: {}", num("seed")), 13.0, 500.0, MUTED))
             .child(t(format!("Saved in Kova Files/Images/{name}"), 12.0, 480.0, FAINT).w_full().wrap()));
     }
+    if s.images.loading_full_image.as_deref() == Some(name) {
+        info = info.child(t("Loading the original image…", 12.5, 500.0, MUTED));
+    }
+    if let Some(error) = &s.images.full_image_error {
+        info = info.child(t(error.clone(), 12.5, 500.0, FAINT).w_full().wrap());
+    }
     let panel = lift(row().key("viewer").gap(28.0).padding(24.0).radius(28.0).fill(c(SURFACE)).border(1.0, ca(0xffffff, 0.1))
         .child(picture).child(info), 2.4)
-        .modal(true, |s: &mut State| s.images.open = None);
+        .modal(true, |s: &mut State| {
+            s.images.open = None;
+            s.images.full_image = None;
+            s.images.full_image_error = None;
+        });
     el().key("viewer-backdrop").absolute(0.0, 0.0).w_full().h_full().center()
         .fill(ca(0x000000, 0.6)).backdrop_blur(18.0)
         .child(panel)
@@ -695,6 +938,96 @@ mod thumbnail_batch_tests {
     use serde_json::json;
 
     use super::{image_dimensions_supported, next_thumbnail_batch};
+
+
+    fn rgba_png(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                pixels.extend_from_slice(&[x as u8, y as u8, x.wrapping_add(y) as u8, 255]);
+            }
+        }
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, width, height);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&pixels).unwrap();
+        }
+        bytes
+    }
+
+    fn png_crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for byte in data {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+            }
+        }
+        !crc
+    }
+
+    #[test]
+    fn gallery_decode_streams_to_a_fixed_preview_size() {
+        let png = rgba_png(512, 384);
+        let (width, height, rgba) = super::decode(&png).unwrap();
+        assert_eq!((width, height), (256, 192));
+        assert_eq!(rgba.len(), 256 * 192 * 4);
+        assert_eq!(&rgba[0..4], &[0, 0, 0, 255]);
+        assert_eq!(&rgba[4..8], &[2, 0, 2, 255]);
+        assert_eq!(&rgba[(256 * 4)..(256 * 4 + 4)], &[0, 2, 2, 255]);
+        assert!(rgba.len() <= super::MAX_THUMBNAIL_BYTES);
+    }
+
+    #[test]
+    fn opening_a_gallery_item_decodes_original_resolution() {
+        let png = rgba_png(320, 180);
+        let (width, height, rgba) = super::decode_full(&png).unwrap();
+        assert_eq!((width, height), (320, 180));
+        assert_eq!(rgba.len(), 320 * 180 * 4);
+        assert_eq!(&rgba[0..4], &[0, 0, 0, 255]);
+        let last = &rgba[(320 * 180 - 1) * 4..];
+        assert_eq!(last, &[63, 179, 242, 255]);
+    }
+
+    #[test]
+    fn huge_ihdr_is_rejected_before_full_frame_decode() {
+        let mut png = rgba_png(1, 1);
+        png[16..20].copy_from_slice(&u32::MAX.to_be_bytes());
+        let crc = png_crc32(&png[12..29]);
+        png[29..33].copy_from_slice(&crc.to_be_bytes());
+        assert!(super::decode(&png).is_none());
+        assert!(super::decode_full(&png).is_none());
+    }
+
+    #[test]
+    fn full_size_viewer_has_an_explicit_pixel_budget() {
+        assert_eq!(super::MAX_THUMBNAIL_BYTES, 256 * 256 * 4);
+        assert_eq!(super::MAX_FULL_IMAGE_BYTES, 80 * 1024 * 1024);
+        assert!(super::full_image_dimensions_supported(4096, 4096));
+        assert!(!super::full_image_dimensions_supported(8192, 8192));
+    }
+
+    #[test]
+    fn concurrent_thumbnail_workers_share_the_serialized_decoder() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let bytes = Arc::new(rgba_png(640, 480));
+        let workers: Vec<_> = (0..24).map(|_| {
+            let bytes = Arc::clone(&bytes);
+            thread::spawn(move || {
+                let (width, height, pixels) = super::decode(&bytes).unwrap();
+                (width, height, pixels.len())
+            })
+        }).collect();
+
+        for worker in workers {
+            assert_eq!(worker.join().unwrap(), (256, 192, 256 * 192 * 4));
+        }
+    }
 
     #[test]
     fn png_dimensions_match_the_server_image_limits_before_allocation() {
