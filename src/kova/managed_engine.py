@@ -151,6 +151,79 @@ def owned_process(home: Path):
         return None
 
 
+
+def _resumable_runtime_identity(cfg: Config, entry) -> bool:
+    """Trust replay only for a live process launched from the recorded pinned asset."""
+    try:
+        provider_id = entry.provider
+        record = _manifest(cfg.home).get(provider_id)
+        if record is None:
+            return False
+        artifact = downloads.engine_artifact(cpu=record['cpu'])
+        if artifact is None:
+            return False
+        if (record.get('engine_release') != downloads.RELEASE
+                or record.get('engine_asset') != artifact.name
+                or record.get('engine_sha256') != artifact.sha256):
+            return False
+        state = json.loads((cfg.home / 'engine' / 'process.json').read_text(encoding='utf-8'))
+        if state.get('provider') != provider_id or state.get('base_url') != entry.base_url:
+            return False
+        argv = state.get('argv')
+        if not isinstance(argv, list) or not all(isinstance(item, str) for item in argv):
+            return False
+        try:
+            host = argv[argv.index('--host') + 1]
+            port = argv[argv.index('--port') + 1]
+        except (ValueError, IndexError):
+            return False
+        if host != '127.0.0.1' or not port.isdecimal():
+            return False
+        if state['base_url'] != f'http://127.0.0.1:{port}/v1':
+            return False
+        process = owned_process(cfg.home)
+        if process is None:
+            return False
+        binary = downloads.engine_binary(cfg.home, artifact).resolve(strict=True)
+        if Path(state['argv'][0]).resolve(strict=True) != binary:
+            return False
+        return Path(process.exe()).resolve(strict=True) == binary
+    except (OSError, ValueError, KeyError, TypeError, psutil.Error, LocalModelError):
+        return False
+
+
+async def resumable_streaming_supported(cfg: Config, entry, *,
+                                        transport: httpx.AsyncBaseTransport | None = None) -> bool:
+    """Enable provider replay only after verifying the exact managed build at runtime."""
+    provider = getattr(entry, '_provider', None)
+    if provider is None or not getattr(provider, 'api_key', None):
+        return False
+    if not _resumable_runtime_identity(cfg, entry):
+        return False
+    base = str(entry.base_url or '').rstrip('/')
+    if not base.endswith('/v1'):
+        return False
+    root = base[:-3]
+    # Managed llama-server binds to loopback; never probe arbitrary destinations.
+    if not root.startswith('http://127.0.0.1:'):
+        return False
+    try:
+        async with egress.AsyncClient(transport=transport, timeout=2, trust_env=False) as client:
+            response = await client.get(
+                root + '/props',
+                headers={'Authorization': 'Bearer ' + provider.api_key},
+            )
+        if not response.is_success:
+            return False
+        props = response.json()
+        build_info = props.get('build_info') if isinstance(props, dict) else None
+        return (isinstance(build_info, str)
+                and build_info.startswith(downloads.RELEASE + '-')
+                and type(props.get('is_sleeping')) is bool)
+    except (httpx.HTTPError, ValueError, TypeError, OSError):
+        return False
+
+
 def stop_owned(home: Path) -> None:
     """Stop an owned engine, including after the Kova server crashed."""
     try:

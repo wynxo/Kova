@@ -173,3 +173,124 @@ async def test_unsupported_tool_calling_fails_instead_of_retrying_without_tools(
             [{"role": "user", "content": "Find the answer"}], tools)]
     assert len(requests) == 1
     assert json.loads(requests[0].content)["tools"] == tools
+
+
+
+async def test_raw_sse_reader_tracks_complete_frames_across_fragmented_crlf_chunks():
+    from kova.models import _iter_raw_sse_data
+
+    first = b'data: {"choices":\r\n'
+    second = b'data: []}\r\n\r\n'
+    terminal = b'data: [DONE]\n\n'
+    wire = first + second + terminal
+
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for chunk in (wire[:8], wire[8:len(first) + 3], wire[len(first) + 3:len(first) + len(second)], terminal):
+                if chunk:
+                    yield chunk
+
+        async def aclose(self):
+            pass
+
+    response = httpx.Response(200, stream=Chunks())
+    cursor = [0]
+    values = [value async for value in _iter_raw_sse_data(response, cursor)]
+
+    assert values == ['{"choices":\n[]}', '[DONE]']
+    assert cursor[0] == len(wire)
+
+
+async def test_raw_sse_reader_does_not_advance_past_an_incomplete_frame():
+    from kova.models import _iter_raw_sse_data
+
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"partial"}}]}'
+
+        async def aclose(self):
+            pass
+
+    response = httpx.Response(200, stream=Chunks())
+    cursor = [0]
+    values = [value async for value in _iter_raw_sse_data(response, cursor)]
+
+    assert values == []
+    assert cursor[0] == 0
+
+
+async def test_managed_replay_resumes_from_last_complete_frame_without_reposting():
+    from kova.models import _resumable_sse_data
+
+    first = b'data: {"choices":[{"delta":{"content":"first"}}]}\n\n'
+    second = b'data: {"choices":[{"delta":{"content":"second"}}]}\n\n'
+    terminal = b'data: [DONE]\n\n'
+    wire = first + second + terminal
+    split = len(first) + len(b'data: {"choices":')
+
+    requests = []
+
+    class DisconnectingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield wire[:split]
+            raise httpx.ReadError("simulated connection drop")
+
+        async def aclose(self):
+            pass
+
+    def handle(request):
+        requests.append(request)
+        if request.method == 'POST' and request.url.path == '/v1/chat/completions':
+            return httpx.Response(200, stream=DisconnectingStream())
+        if request.method == 'POST' and request.url.path == '/v1/streams/lookup':
+            return httpx.Response(200, json=[{
+                'conversation_id': 'turn-test-id',
+                'is_done': True,
+                'total_bytes': len(wire),
+                'started_at': 1,
+                'completed_at': 2,
+            }])
+        if request.method == 'GET' and request.url.path == '/v1/stream':
+            offset = int(request.url.params['from'])
+            return httpx.Response(200, content=wire[offset:])
+        return httpx.Response(404)
+
+    entry = ModelEntry('managed-test', 'http://127.0.0.1:12345/v1', 'test-model')
+    model = ModelClient(entry)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle), timeout=2, trust_env=False)
+    cursor = [0]
+    finished = [False]
+    received = []
+    headers = {'Authorization': 'Bearer test', 'X-Conversation-Id': 'turn-test-id'}
+
+    try:
+        async with client.stream('POST', 'http://127.0.0.1:12345/v1/chat/completions', json={}) as response:
+            async for data in model._resumable_sse_data(
+                client, response, 'turn-test-id', headers, cursor, lambda: finished[0]
+            ):
+                received.append(data)
+                if data == '[DONE]':
+                    finished[0] = True
+    finally:
+        await client.aclose()
+
+    completion_posts = [
+        request for request in requests
+        if request.method == 'POST' and request.url.path == '/v1/chat/completions'
+    ]
+    lookups = [
+        request for request in requests
+        if request.method == 'POST' and request.url.path == '/v1/streams/lookup'
+    ]
+    replay_gets = [request for request in requests if request.method == 'GET']
+
+    assert received == [
+        '{"choices":[{"delta":{"content":"first"}}]}',
+        '{"choices":[{"delta":{"content":"second"}}]}',
+        '[DONE]',
+    ]
+    assert len(completion_posts) == 1, 'reconnect must never submit a second inference request'
+    assert len(lookups) == 1
+    assert len(replay_gets) == 1
+    assert replay_gets[0].url.params['from'] == str(len(first))
+    assert cursor[0] == len(wire)
