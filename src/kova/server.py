@@ -548,8 +548,8 @@ class _ModelHealth:
 
 def _sse(event: dict, event_id: str | None = None) -> str:
     """One SSE frame; an optional ID lets EventSource resume without duplicates."""
-    cursor = f"id: {event_id}\\n" if event_id is not None else ""
-    return f"{cursor}event: {event['type']}\\ndata: {json.dumps(event)}\\n\\n"
+    cursor = f"id: {event_id}\n" if event_id is not None else ""
+    return f"{cursor}event: {event['type']}\ndata: {json.dumps(event)}\n\n"
 
 
 async def _require_bearer(request: Request) -> None:
