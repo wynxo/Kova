@@ -46,7 +46,7 @@ Start the example.
 UPDATE_SNAPSHOTS = os.environ.get("KOVA_UPDATE_SNAPSHOTS") == "1"
 VISUAL_REQUIRED = os.environ.get("KOVA_VISUAL_REQUIRED") == "1"
 PAGES = {
-    "start": "/app",
+    "start": "/app?layout=classic",
     "gallery": "/app/gallery",
     "tokens": "/app/assets/token-sheet.html",
 }
@@ -141,11 +141,12 @@ def kova(chromium, tmp_path_factory):
 def open_screen(page, kova, screen, theme):
     from playwright.sync_api import expect
 
-    url = kova.base_url + PAGES[screen]
+    route = "/app?layout=workbench" if screen == "workbench" else PAGES[screen]
+    url = kova.base_url + route
     custom = kova.theme(theme) if theme == EXAMPLE_THEME else None
     appearance = custom["appearance"] if custom else theme
     root = page.locator("html")
-    if screen == "start":
+    if screen in {"start", "workbench"}:
         kova.set_preferences({"theme": theme})
         # Paint the built-in first; the app reads the installed choice once signed in.
         page.add_init_script(f"localStorage.setItem('kova-theme', '{appearance}')")
@@ -796,3 +797,90 @@ def test_slow_blur_fallback_uses_solid_theme_panels(chromium, kova, backdrop_the
         # A slow-compositor decision forces the solid fallback.
         root.evaluate("el => el.setAttribute('data-blur', 'slow')")
         assert_solid_panels(page)
+
+
+
+def test_workbench_layout_preview(chromium, kova):
+    """Render the real app shell and smoke-test chat in Workbench mode."""
+    from playwright.sync_api import expect
+    from PIL import Image
+
+    output = ARTIFACTS / "workbench"
+    output.mkdir(parents=True, exist_ok=True)
+    viewports = [
+        (1600, 1000, "desktop"),
+        (390, 844, "phone"),
+    ]
+    for width, height, label in viewports:
+        context = chromium.new_context(
+            viewport={"width": width, "height": height},
+            device_scale_factor=1,
+            locale="en-US",
+            timezone_id="UTC",
+            color_scheme="dark",
+            reduced_motion="reduce",
+            service_workers="block",
+        )
+        try:
+            page = context.new_page()
+            open_screen(page, kova, "workbench", "dark")
+            expect(page.locator("html")).to_have_attribute("data-shell", "workbench")
+            if width > 720:
+                expect(page.locator("#sidebar")).to_be_visible()
+            else:
+                expect(page.locator("#menu")).to_be_visible()
+                page.locator("#menu").click()
+                expect(page.locator("#sidebar")).to_be_visible()
+                page.locator("#sidebar-close").click()
+                expect(page.locator("#sidebar")).to_be_hidden()
+            expect(page.locator("#prompt")).to_be_visible()
+            expect(page.locator("#mode-top")).to_be_visible()
+            expect(page.locator(".welcome-mark")).to_be_visible()
+            expect(page.locator("#welcome-title")).to_be_visible()
+            expect(page.locator("#welcome-greeting")).to_be_visible()
+            expect(page.locator(".trace-legend")).to_be_visible()
+            page.evaluate("() => document.fonts.ready")
+            if width <= 720:
+                page.locator("#menu").click()
+            expect(page.locator("#workbench-nav")).to_be_visible()
+            for nav_label in ("Images", "Bots", "Extensions", "Models"):
+                expect(page.locator("#workbench-nav")).to_contain_text(nav_label)
+            if width <= 720:
+                page.locator("#sidebar-close").click()
+            page.mouse.move(-1, -1)
+
+            for state in ("start", "chat"):
+                if state == "chat":
+                    page.locator("#prompt").fill("Summarise the example setup.")
+                    page.locator("#send").click()
+                    expect(page.locator("#messages")).to_contain_text(
+                        "Start the example.", timeout=12_000)
+                    expect(page.locator(".message.assistant > .message-label")).to_be_visible()
+                    visible_trace = page.locator(".message.assistant > .message-body").evaluate(
+                        "node => getComputedStyle(node, '::before').display !== 'none'")
+                    assert visible_trace, "Workbench must retain Kova's assistant trace spine"
+                    expect(page.locator("#prompt")).to_be_visible()
+
+                raw = page.screenshot(full_page=False, animations="disabled", caret="hide")
+                path = output / f"workbench-{state}-{label}.png"
+                with Image.open(BytesIO(raw)) as png:
+                    clean = png.convert("RGB")
+                    clean.info.clear()
+                    clean.save(path, format="PNG", optimize=True)
+                assert clean.width == width and clean.height == height
+                horizontal_overflow = page.evaluate(
+                    "() => document.documentElement.scrollWidth > window.innerWidth")
+                assert not horizontal_overflow, f"Workbench overflows horizontally at {label} width"
+
+            # The Bots shortcut switches the actual app surface; it is not a mock control.
+            if width <= 720:
+                page.locator("#menu").click()
+            page.locator("#workbench-nav [data-workbench-action=\"bots\"]").click()
+            assert "app-bots" in page.locator("body").get_attribute("class")
+            page.locator("#app-switch").click()
+            page.locator("#app-menu [data-app=\"kova\"]").click()
+            assert "app-bots" not in page.locator("body").get_attribute("class")
+
+        finally:
+            context.close()
+
