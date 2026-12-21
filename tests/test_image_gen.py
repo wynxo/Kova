@@ -587,7 +587,7 @@ def test_image_chat_tool_rejects_local_options_for_configured_remote_server(http
     assert client.post("/extensions/install", json={"ticket": preview["ticket"]}).status_code == 200
     cfg.images_server = "http://127.0.0.1:1234"
     tool = app.state.agent.tools[image_routes.TOOL]
-    with pytest.raises(image_routes.ToolError, match="local image engine only"):
+    with pytest.raises(image_routes.ToolError, match="only supported by the local image engine"):
         asyncio.run(tool.run({"prompt": "a fox", "seed": 0}))
 
 
