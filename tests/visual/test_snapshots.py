@@ -838,6 +838,7 @@ def test_workbench_layout_preview(chromium, kova):
             expect(page.locator("#mode-top")).to_be_visible()
             expect(page.locator(".welcome-mark")).to_be_visible()
             expect(page.locator("#welcome-title")).to_be_visible()
+            expect(page.locator("#welcome-title")).to_have_text("Kova shows its work.")
             expect(page.locator("#welcome-greeting")).to_be_visible()
             expect(page.locator(".trace-legend")).to_be_visible()
             page.evaluate("() => document.fonts.ready")
