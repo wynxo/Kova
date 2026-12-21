@@ -31,18 +31,7 @@ In the desktop and web app, the **Plugin marketplace** separates discovery from 
 - **Installed**: manage enabled plugins and every skill with its origin. Disable or remove plugins here; edit or delete skills that are not owned by a plugin.
 - **Themes**: browse and preview visual themes.
 
-The older **Settings → Extensions and MCP → Extensions and skills** entry remains the route into the same extension system. Its existing tabs are now a distinct discovery view and installed manager.
-
-- **Installed**: your plugins (switch on/off, see what each adds, remove) and
-  every skill with its origin. Skills Kova learned, catalog skills and skills
-  you put in the skills folder can be read, edited and deleted. Plugin skills
-  belong to their plugin: disable or remove the plugin instead.
-- **Plugins**, **Skills** and **Bots**: the catalog. **Install** downloads the
-  extension, checks its checksum and shows exactly what it adds; nothing is
-  written until you press **Install** again. Installing or switching on a
-  plugin is refused from a paired phone, because it can choose programs to
-  run on your computer. An installed bot appears in **Kova Bots** and is
-  edited or removed there, like any bot you made.
+The **Marketplace** also has its own sidebar entry. **Settings → Extensions and MCP** remains the place to manage installed extensions and MCP servers. Installing or switching on a plugin is refused from a paired phone, because it can choose programs to run on your computer. An installed bot appears in **Kova Bots** and is edited or removed there, like any bot you made.
 
 Skill origins:
 
