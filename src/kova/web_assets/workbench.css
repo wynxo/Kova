@@ -567,7 +567,7 @@ html[data-shell="workbench"] .workbench-nav-row {
   align-items:center;
   gap:var(--space-3);
   width:100%;
-  min-height:var(--space-8);
+  min-height:var(--space-12);
   padding:0 var(--space-2);
   border:0;
   border-radius:var(--radius-sm);
@@ -611,4 +611,10 @@ html[data-shell="workbench"] .workbench-history-label {
 }
 html[data-shell="workbench"] #chat-list {
   margin-top:0;
+}
+
+
+/* Respect the user's explicit opaque-panel preference in Workbench as well. */
+html[data-shell="workbench"][data-backgrounds="off"] #sidebar {
+  background:var(--bg-base);
 }
