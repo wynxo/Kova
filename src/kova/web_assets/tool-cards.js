@@ -268,7 +268,12 @@ const KovaToolCards = (() => {
         tool.fileState.textContent = `Writing ${path}…`;
       } else if (event.phase === 'applied') {
         tool.fileState.textContent = `Saved ${path}`;
-        if (tool.filePreviewWrap?.parentNode) tool.filePreviewWrap.remove();
+        if (tool.filePreviewWrap) {
+          // Clear first so both native DOM and lightweight DOM clients remove
+          // the preview label/content even if detach handling is deferred.
+          tool.filePreviewWrap.textContent = '';
+          if (tool.filePreviewWrap.parentNode) tool.filePreviewWrap.remove();
+        }
         tool.filePreviewWrap = null;
         tool.filePreview = null;
         tool.filePreviewLabel = null;
