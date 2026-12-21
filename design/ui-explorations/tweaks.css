@@ -1,0 +1,4 @@
+/* Keep small machine labels at the design system's minimum readable size. */
+.kova-mark { gap: var(--space-0-5); }
+.file-icon { font-size: var(--type-size-label); }
+.variant-compact .composer-footnote { font-size: var(--type-size-label); }

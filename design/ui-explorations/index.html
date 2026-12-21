@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Five working Kova interface directions rendered in the browser.">
+  <title>Kova interface explorations</title>
+  <link rel="stylesheet" href="../../src/kova/web_assets/tokens.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./preview.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <a class="brand-link" href="?variant=minimal" aria-label="Kova home">
+          <span class="kova-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          <span class="brand-name">Kova</span>
+        </a>
+        <button class="icon-button sidebar-collapse" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 5v14"/></svg>
+        </button>
+      </div>
+
+      <button class="new-chat nav-action" type="button" id="new-chat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New chat</span>
+        <kbd>⌘ K</kbd>
+      </button>
+
+      <label class="search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+        <input type="search" placeholder="Search" aria-label="Search conversations">
+        <kbd>⌘ F</kbd>
+      </label>
+
+      <nav class="primary-nav" aria-label="Workspace">
+        <button class="nav-item active" type="button" data-nav="Chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14v10H10l-5 3v-13Z"/><path d="M8 9h8M8 12h5"/></svg>
+          <span>Chat</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="Agents">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M9 10h.01M15 10h.01M9 14h6M12 2v3"/></svg>
+          <span>Agents</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="Images">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m20 15-4.5-4.5L7 19"/></svg>
+          <span>Images</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="Models">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l4 4v8l-4 4H8l-4-4V8l4-4Z"/><path d="M9 9h6v6H9zM2 10h2m16 0h2M10 2v2m4-2v2M10 20v2m4-2v2"/></svg>
+          <span>Models</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="Plugins">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4v6h5v5h6v-5h5V9h-5V4H9Z"/></svg>
+          <span>Plugins</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="section-label"><span>Recent</span><button class="text-icon-button" type="button" aria-label="More recent chats">···</button></div>
+        <button class="history-item selected" type="button"><span class="history-dot"></span><span>Design the Kova workspace</span></button>
+        <button class="history-item" type="button"><span class="history-dot"></span><span>Local model setup</span></button>
+        <button class="history-item" type="button"><span class="history-dot"></span><span>Review streaming events</span></button>
+        <button class="history-item" type="button"><span class="history-dot"></span><span>Plugin architecture notes</span></button>
+        <button class="history-item" type="button"><span class="history-dot"></span><span>Compare inference engines</span></button>
+        <button class="show-more" type="button">View all chats</button>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button class="nav-item" type="button" data-nav="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1 1.9-2 2-1.9-1.1-.1-.1a8 8 0 0 1-2 .8l-.6 2.1h-2.8l-.6-2.1a8 8 0 0 1-2-.8l-2 1.1-2-2 1.1-1.9a8 8 0 0 1-.8-2L2.8 12v-2.8l2.1-.6a8 8 0 0 1 .8-2L4.6 4.7l2-2 1.9 1.1a8 8 0 0 1 2-.8l.6-2.1h2.8l.6 2.1a8 8 0 0 1 2 .8l1.9-1.1 2 2-1.1 1.9a8 8 0 0 1 .8 2l2.1.6V12l-2.1.6a8 8 0 0 1-.7 2.4Z"/></svg>
+          <span>Settings</span>
+        </button>
+        <div class="profile-row">
+          <div class="profile-avatar">W</div>
+          <div class="profile-copy"><strong>Workspace</strong><span>Local instance</span></div>
+          <button class="text-icon-button" type="button" aria-label="Account options">···</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <span class="topbar-mark"><span class="kova-mark small-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span></span>
+          <span id="chat-title">Design the Kova workspace</span>
+          <span class="title-chevron">⌄</span>
+        </div>
+        <div class="mode-switch" role="group" aria-label="Conversation mode">
+          <button class="mode-button active" type="button">Chat</button>
+          <button class="mode-button" type="button">Work</button>
+        </div>
+        <div class="topbar-actions">
+          <label class="variant-picker">
+            <span>Preview</span>
+            <select id="variant-select" aria-label="Choose design direction">
+              <option value="minimal">1 · Minimal</option>
+              <option value="trace">2 · Trace</option>
+              <option value="workspace">3 · Workspace</option>
+              <option value="compact">4 · Compact</option>
+              <option value="bench">5 · Bench light</option>
+            </select>
+          </label>
+          <button class="icon-button share-button" type="button" aria-label="Share" title="Share">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4"/><path d="M5 12v7h14v-7"/></svg>
+            <span>Share</span>
+          </button>
+          <button class="icon-button more-button" type="button" aria-label="More options" title="More options">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="content-layout">
+        <section class="conversation-area" aria-label="Conversation">
+          <div class="conversation" id="conversation">
+            <div class="date-divider"><span>Today</span></div>
+
+            <article class="message user-message">
+              <div class="message-content">
+                <p>Help me design a cleaner local-first AI workspace for Kova.</p>
+              </div>
+              <div class="user-avatar">W</div>
+            </article>
+
+            <article class="message assistant-message">
+              <div class="assistant-avatar"><span class="kova-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span></div>
+              <div class="assistant-body">
+                <div class="assistant-heading"><strong>Kova</strong><span class="message-model">Local model</span></div>
+                <div class="message-content">
+                  <p>I’d keep the interface familiar and make the useful parts of Kova feel effortless: a calm conversation area, a predictable sidebar, and agent activity that is visible when you need it.</p>
+                  <p>The main workspace should give your message room to breathe while keeping models, tools, and local resources one click away.</p>
+                </div>
+                <div class="tool-summary" id="tool-summary">
+                  <span class="tool-summary-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10M7 12h10M7 17h6"/><path d="M4 4h16v16H4z"/></svg></span>
+                  <span class="tool-summary-copy"><strong>Reviewed workspace structure</strong><span>Read 3 files · Checked design tokens</span></span>
+                  <span class="tool-status">Completed</span>
+                  <span class="tool-chevron">⌄</span>
+                </div>
+                <div class="message-content final-paragraph">
+                  <p>Five directions are ready to compare. Each one keeps the same core flow; the difference is how much structure and detail you see around it.</p>
+                </div>
+                <div class="message-actions">
+                  <button type="button" aria-label="Copy response">▢</button>
+                  <button type="button" aria-label="Good response">♡</button>
+                  <button type="button" aria-label="Bad response">↗</button>
+                  <span class="message-time">Just now</span>
+                </div>
+              </div>
+            </article>
+
+            <div class="trace-preview" aria-label="Agent activity">
+              <div class="trace-preview-heading"><span class="trace-pulse"></span><strong>Agent activity</strong><span class="trace-caption">3 steps</span></div>
+              <div class="trace-steps">
+                <div class="trace-step think"><span class="step-node"></span><span class="step-name">Thinking</span><span class="step-detail">Mapped the main user flow</span><span class="step-time">0.4s</span></div>
+                <div class="trace-step tool"><span class="step-node"></span><span class="step-name">Read files</span><span class="step-detail">3 files inspected</span><span class="step-time">0.2s</span></div>
+                <div class="trace-step answer"><span class="step-node"></span><span class="step-name">Answer</span><span class="step-detail">Design directions prepared</span><span class="step-time">Done</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="workspace-rail" aria-label="Workspace context">
+          <div class="rail-heading"><span>Workspace</span><button class="text-icon-button" type="button" aria-label="Close workspace panel">×</button></div>
+          <div class="rail-project">
+            <div class="project-mark">K</div>
+            <div><strong>Kova</strong><span>Local-first AI workspace</span></div>
+          </div>
+          <div class="rail-section">
+            <div class="rail-section-title">Pinned context <button class="text-icon-button" type="button" aria-label="Add context">+</button></div>
+            <div class="context-file"><span class="file-icon">MD</span><span><strong>DESIGN.md</strong><small>Design principles</small></span></div>
+            <div class="context-file"><span class="file-icon code">CSS</span><span><strong>tokens.css</strong><small>Semantic tokens</small></span></div>
+            <div class="context-file"><span class="file-icon py">PY</span><span><strong>web.py</strong><small>Web application</small></span></div>
+          </div>
+          <div class="rail-section">
+            <div class="rail-section-title">Active model</div>
+            <div class="model-card"><span class="model-dot"></span><span><strong>Local model</strong><small>Connected · On this device</small></span><span class="rail-more">···</span></div>
+          </div>
+          <div class="rail-footer"><span class="privacy-lock">⌑</span><span>Private by design</span></div>
+        </aside>
+      </div>
+
+      <footer class="composer-area">
+        <form class="composer" id="composer">
+          <button class="composer-add" type="button" aria-label="Add attachment">+</button>
+          <textarea id="prompt" rows="1" placeholder="Message Kova" aria-label="Message Kova"></textarea>
+          <div class="composer-tools">
+            <button type="button" class="composer-tool" aria-label="Choose tools" title="Tools">⌘</button>
+            <button type="button" class="model-select"><span class="model-dot"></span>Local model <span class="chevron">⌄</span></button>
+            <button type="submit" class="send-button" aria-label="Send message" title="Send message">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+            </button>
+          </div>
+        </form>
+        <div class="composer-footnote"><span>Local preview · Messages stay in this browser</span><span>Enter to send · Shift + Enter for a new line</span></div>
+      </footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
