@@ -1,0 +1,428 @@
+/* Browser Images workspace. Uses the authenticated image routes; it owns no model state. */
+(() => {
+  'use strict';
+
+  const API = '/images';
+  const KEY = 'images-workspace';
+  const SERVER_SIZES = ['1024x1024', '768x1024', '1024x768', '768x768', '512x512', '512x768', '768x512'];
+
+  const node = (tag, className, text) => {
+    const item = document.createElement(tag);
+    if (className) item.className = className;
+    if (text !== undefined) item.textContent = text;
+    return item;
+  };
+
+  function button(label, className, action) {
+    const item = node('button', className || 'btn quiet', label);
+    item.type = 'button';
+    item.addEventListener('click', action);
+    return item;
+  }
+
+  async function request(path, options) {
+    options = options || {};
+    let response;
+    try {
+      response = await fetch(path, {
+        credentials: 'same-origin',
+        ...options,
+        headers: Object.assign(
+          options.body && !(options.body instanceof FormData) ? {'Content-Type': 'application/json'} : {},
+          options.headers || {}
+        ),
+      });
+    } catch (_) {
+      throw new Error('Cannot reach Kova. Check that the local server is running.');
+    }
+    if (!response.ok) {
+      let message = 'Request failed (' + response.status + ').';
+      try {
+        const body = await response.json();
+        if (typeof body.detail === 'string') message = body.detail;
+        else if (typeof body.message === 'string') message = body.message;
+      } catch (_) {}
+      if (response.status === 401) message = 'Your browser session expired. Reload Kova to reconnect.';
+      throw new Error(message);
+    }
+    return response;
+  }
+
+  async function json(path, options) {
+    return (await request(path, options)).json();
+  }
+
+  function parseEventFrame(frame) {
+    let eventType = 'message';
+    const data = [];
+    for (const line of frame.split(/\r?\n/)) {
+      if (line.startsWith('event:')) eventType = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return null;
+    const value = JSON.parse(data.join('\n'));
+    return value && typeof value === 'object' ? Object.assign({}, value, {type: value.type || eventType}) : null;
+  }
+
+  function createWorkspace() {
+    const root = node('div', 'images-workspace');
+    const heading = node('header', 'images-workspace-head');
+    const intro = node('div', 'images-workspace-intro');
+    intro.append(node('h2', '', 'Images'), node('p', '', 'Generate pictures, manage local models, and revisit your gallery.'));
+    const refresh = button('Refresh', 'btn quiet small', () => void load());
+    heading.append(intro, refresh);
+
+    const notice = node('div', 'images-workspace-notice');
+    notice.setAttribute('role', 'status');
+    notice.setAttribute('aria-live', 'polite');
+
+    const draw = node('section', 'images-draw');
+    const drawHead = node('div', 'images-section-head');
+    drawHead.append(node('h3', '', 'Create an image'), node('span', 'images-backend-label', 'Checking backend…'));
+    const prompt = node('textarea', 'images-prompt');
+    prompt.rows = 3;
+    prompt.maxLength = 2000;
+    prompt.placeholder = 'Describe the picture you want to make…';
+    prompt.setAttribute('aria-label', 'Image description');
+    const controls = node('div', 'images-draw-controls');
+    const sizeLabel = node('label', 'images-size-label', 'Size');
+    const size = node('select', 'images-size');
+    sizeLabel.append(size);
+    const generate = button('Generate', 'btn primary', () => void generateImage());
+    controls.append(sizeLabel, generate);
+    const progress = node('div', 'images-progress');
+    progress.hidden = true;
+    progress.setAttribute('role', 'status');
+    progress.setAttribute('aria-live', 'polite');
+    const progressText = node('span', '', '');
+    const progressTrack = node('div', 'images-progress-track');
+    const progressFill = node('div', 'images-progress-fill');
+    progressTrack.append(progressFill);
+    const cancelInstall = button('Cancel download', 'btn quiet small', () => {
+      if (installController) installController.abort();
+    });
+    cancelInstall.hidden = true;
+    progress.append(progressText, progressTrack, cancelInstall);
+    draw.append(drawHead, prompt, controls, progress);
+
+    const modelsSection = node('section', 'images-models-section');
+    const modelsHead = node('div', 'images-section-head');
+    modelsHead.append(node('h3', '', 'Local models'));
+    const modelsNote = node('p', 'images-muted', '');
+    const modelsGrid = node('div', 'images-model-grid');
+    modelsSection.append(modelsHead, modelsNote, modelsGrid);
+
+    const gallerySection = node('section', 'images-gallery-section');
+    const galleryHead = node('div', 'images-section-head');
+    galleryHead.append(node('h3', '', 'Your gallery'));
+    const galleryGrid = node('div', 'images-gallery-grid');
+    const galleryEmpty = node('p', 'images-muted', 'No generated images yet.');
+    gallerySection.append(galleryHead, galleryEmpty, galleryGrid);
+
+    root.append(heading, notice, draw, modelsSection, gallerySection);
+
+    let status = null;
+    let gallery = [];
+    let busy = false;
+    let installController = null;
+    let closed = false;
+    let loadVersion = 0;
+
+    function setNotice(message, kind) {
+      notice.textContent = message || '';
+      notice.className = 'images-workspace-notice' + (kind ? ' is-' + kind : '');
+      notice.hidden = !message;
+    }
+
+    function serverBackend() {
+      return status && status.engine && status.engine.source === 'server';
+    }
+
+    function drawAllowed() {
+      return Boolean(status && status.engine && status.engine.ready &&
+        (serverBackend() || status.active) && !busy);
+    }
+
+    function syncDraw() {
+      const remote = serverBackend();
+      drawHead.querySelector('.images-backend-label').textContent =
+        remote ? 'Configured image server' : 'Local generation';
+      generate.disabled = !drawAllowed() || !prompt.value.trim();
+      size.replaceChildren();
+      const activeModel = status && status.models && status.models.find(item => item.id === status.active);
+      const sizes = remote ? SERVER_SIZES : (activeModel && activeModel.sizes || []);
+      for (const value of [...new Set(sizes)]) {
+        const option = node('option', '', value);
+        option.value = value;
+        size.append(option);
+      }
+      size.disabled = busy || !status || !status.engine || !status.engine.ready;
+      generate.textContent = busy ? 'Working…' : 'Generate';
+    }
+
+    prompt.addEventListener('input', syncDraw);
+
+    function renderModels() {
+      modelsGrid.replaceChildren();
+      const rows = status && status.models || [];
+      modelsNote.textContent = serverBackend()
+        ? 'The configured server is active. These local models are not used while the server override is configured.'
+        : 'Choose a model that fits this computer. Downloads begin only after you press Install.';
+      for (const model of rows) {
+        const card = node('article', 'images-model-card');
+        const top = node('div', 'images-model-card-top');
+        top.append(node('h4', '', model.name));
+        if (model.id === status.recommended) top.append(node('span', 'images-tag', 'Recommended'));
+        if (model.id === status.active) top.append(node('span', 'images-tag is-active', 'Active'));
+        const about = node('p', 'images-muted', model.about || '');
+        const detail = node('div', 'images-model-detail');
+        detail.append(
+          node('span', '', model.installed ? 'Installed' : formatBytes(model.download_bytes) + ' download'),
+          node('span', '', model.license || 'License not listed'),
+          node('span', '', model.rating === 'fits-comfortably' ? 'Fits comfortably'
+            : model.rating === 'fits-tightly' ? 'Fits tightly' : 'Too large')
+        );
+        const reason = node('p', 'images-model-reason', model.reason || '');
+        const actions = node('div', 'images-model-actions');
+        if (serverBackend()) {
+          actions.append(node('span', 'images-muted', 'Not used by configured server'));
+        } else if (model.installed) {
+          if (model.id !== status.active) {
+            actions.append(button('Use model', 'btn quiet small', async () => {
+              try {
+                await json(API + '/active', {method: 'PUT', body: JSON.stringify({model: model.id})});
+                await load();
+              } catch (error) { setNotice(error.message, 'error'); }
+            }));
+          } else {
+            actions.append(node('span', 'images-muted', 'Ready to draw'));
+          }
+          actions.append(button('Remove', 'btn quiet small', async () => {
+            if (!window.confirm('Remove ' + model.name + ' and its local model files?')) return;
+            try {
+              await json(API + '/models/' + encodeURIComponent(model.id), {method: 'DELETE'});
+              await load();
+              setNotice(model.name + ' removed.', 'success');
+            } catch (error) { setNotice(error.message, 'error'); }
+          }));
+        } else {
+          const install = button('Install', 'btn quiet small', () => void installModel(model));
+          install.disabled = model.rating === 'too-big' || busy;
+          actions.append(install);
+        }
+        card.append(top, about, detail, reason, actions);
+        modelsGrid.append(card);
+      }
+    }
+
+    function renderGallery() {
+      galleryGrid.replaceChildren();
+      galleryEmpty.hidden = gallery.length > 0;
+      for (const image of gallery) {
+        const card = node('article', 'images-gallery-card');
+        const link = node('a', 'images-gallery-link');
+        const src = API + '/files/' + encodeURIComponent(image.name);
+        link.href = src;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const img = node('img', 'images-gallery-image');
+        img.src = src;
+        img.alt = image.prompt || 'Generated image';
+        img.loading = 'lazy';
+        link.append(img);
+        const info = node('div', 'images-gallery-info');
+        info.append(node('p', 'images-gallery-prompt', image.prompt || image.name));
+        const meta = [image.width && image.height ? image.width + ' × ' + image.height : '',
+                      image.model || '', image.created || ''].filter(Boolean).join(' · ');
+        info.append(node('p', 'images-muted', meta));
+        const actions = node('div', 'images-gallery-actions');
+        actions.append(button('Delete', 'btn quiet small', async () => {
+          if (!window.confirm('Delete this generated image from the local gallery?')) return;
+          try {
+            await json(API + '/files/' + encodeURIComponent(image.name), {method: 'DELETE'});
+            gallery = gallery.filter(row => row.name !== image.name);
+            renderGallery();
+          } catch (error) { setNotice(error.message, 'error'); }
+        }));
+        card.append(link, info, actions);
+        galleryGrid.append(card);
+      }
+    }
+
+    async function readSSE(response, onEvent) {
+      if (!response.body || !response.body.getReader) {
+        throw new Error('Streaming downloads are not available in this browser.');
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = '';
+      try {
+        while (true) {
+          const result = await reader.read();
+          pending += decoder.decode(result.value || new Uint8Array(), {stream: !result.done});
+          let boundary;
+          while ((boundary = pending.search(/\r?\n\r?\n/)) !== -1) {
+            const frame = pending.slice(0, boundary);
+            const delimiter = pending.slice(boundary).match(/^\r?\n\r?\n/)[0];
+            pending = pending.slice(boundary + delimiter.length);
+            const event = parseEventFrame(frame);
+            if (event) onEvent(event);
+          }
+          if (result.done) break;
+        }
+        if (pending.trim()) {
+          const event = parseEventFrame(pending);
+          if (event) onEvent(event);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
+    async function installModel(model) {
+      if (busy || installController) return;
+      if (model.rating === 'too-big') {
+        setNotice(model.reason || 'This model does not fit the measured resources.', 'error');
+        return;
+      }
+      busy = true;
+      installController = new AbortController();
+      progress.hidden = false;
+      progressText.textContent = 'Preparing ' + model.name + '…';
+      progressFill.style.width = '0%';
+      cancelInstall.hidden = false;
+      syncDraw();
+      setNotice('Installing ' + model.name + '. The download is verified before Kova uses it.');
+      try {
+        const response = await request(API + '/models/' + encodeURIComponent(model.id) + '/install', {
+          method: 'POST', signal: installController.signal,
+        });
+        let completed = 0;
+        let total = model.download_bytes || 0;
+        let failure = '';
+        let finished = false;
+        await readSSE(response, event => {
+          if (event.type === 'progress') {
+            completed = Number(event.completed) || completed;
+            total = Number(event.total) || total;
+            progressText.textContent = (event.message || 'Downloading') + ' · ' + formatBytes(completed) + ' of ' + formatBytes(total);
+            progressFill.style.width = total > 0 ? Math.min(100, completed / total * 100) + '%' : '0%';
+          } else if (event.type === 'error') {
+            failure = event.message || 'The model could not be installed.';
+          } else if (event.type === 'done') {
+            finished = true;
+            progressText.textContent = 'Model installed and verified.';
+            progressFill.style.width = '100%';
+          }
+        });
+        if (failure) throw new Error(failure);
+        if (!finished) throw new Error('The model download ended before Kova confirmed installation.');
+        await load();
+        setNotice(model.name + ' installed and verified.', 'success');
+      } catch (error) {
+        if (error.name === 'AbortError') setNotice('Model download cancelled. A later attempt can resume verified partial files.');
+        else setNotice(error.message, 'error');
+      } finally {
+        busy = false;
+        installController = null;
+        progress.hidden = true;
+        cancelInstall.hidden = true;
+        syncDraw();
+        if (!closed) await load();
+      }
+    }
+
+    async function generateImage() {
+      const text = prompt.value.trim();
+      if (!text || !drawAllowed()) return;
+      busy = true;
+      syncDraw();
+      progress.hidden = false;
+      cancelInstall.hidden = true;
+      progressText.textContent = 'Generating image…';
+      progressFill.style.width = '100%';
+      setNotice(serverBackend()
+        ? 'Sending this prompt to the configured image server. It may be remote.'
+        : 'Generating locally on this computer.');
+      try {
+        const row = await json(API + '/generate', {
+          method: 'POST',
+          body: JSON.stringify({prompt: text, size: size.value || undefined}),
+        });
+        if (closed) return;
+        gallery = [row, ...gallery.filter(item => item.name !== row.name)];
+        renderGallery();
+        setNotice('Image generated and saved to your local gallery.', 'success');
+      } catch (error) {
+        if (!closed) setNotice(error.message, 'error');
+      } finally {
+        busy = false;
+        progress.hidden = true;
+        syncDraw();
+        if (!closed) await loadStatus();
+      }
+    }
+
+    async function loadStatus() {
+      status = await json(API);
+      renderModels();
+      syncDraw();
+      if (serverBackend()) setNotice('Prompts and pictures are sent to the configured image server, which may be on another computer.', 'warning');
+      else if (status.engine && status.engine.ready) setNotice('Pictures are generated on this computer. Prompts and pictures stay local.');
+      else setNotice(status.engine && status.engine.help || 'Set up the local image engine to start drawing.', 'warning');
+    }
+
+    async function load() {
+      const version = ++loadVersion;
+      refresh.disabled = true;
+      try {
+        const values = await Promise.all([json(API), json(API + '/gallery')]);
+        if (closed || version !== loadVersion) return;
+        status = values[0];
+        gallery = Array.isArray(values[1]) ? values[1] : [];
+        renderModels();
+        renderGallery();
+        syncDraw();
+        if (serverBackend()) setNotice('Prompts and pictures are sent to the configured image server, which may be on another computer.', 'warning');
+        else if (status.engine && status.engine.ready) setNotice('Pictures are generated on this computer. Prompts and pictures stay local.');
+        else setNotice(status.engine && status.engine.help || 'Set up the local image engine to start drawing.', 'warning');
+      } catch (error) {
+        if (!closed && version === loadVersion) setNotice(error.message, 'error');
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+
+    function dispose() {
+      closed = true;
+      if (installController) installController.abort();
+    }
+
+    return {root, load, dispose};
+  }
+
+  function formatBytes(value) {
+    const bytes = Math.max(0, Number(value) || 0);
+    if (bytes < 1024 ** 3) return Math.round(bytes / 1024 ** 2) + ' MB';
+    return (bytes / 1024 ** 3).toFixed(1) + ' GB';
+  }
+
+  function open() {
+    if (!window.KovaPanel || typeof window.KovaPanel.open !== 'function') {
+      window.KovaToast?.show?.('The Images panel is not available in this client.', {severity: 'error'});
+      return;
+    }
+    const workspace = createWorkspace();
+    window.KovaPanel.open({
+      key: KEY,
+      title: 'Images',
+      node: workspace.root,
+      onClose: workspace.dispose,
+      onSelect: () => void workspace.load(),
+    });
+  }
+
+  window.KovaImages = {open, parseEventFrame};
+  const opener = document.getElementById('open-images-workspace');
+  if (opener) opener.addEventListener('click', open);
+})();
