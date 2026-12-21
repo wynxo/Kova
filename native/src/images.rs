@@ -2,7 +2,7 @@
 //! composer, the image models rated for this hardware with the recommended one marked, and a
 //! gallery of what was drawn. All of it is the server's `/images` API (see docs/IMAGES.md).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rune::{El, Pixels, ScrollSpec, SurfaceFit, TextEdit, TextStyle, col, el, row, spacer, text_input};
 use serde_json::Value;
@@ -49,6 +49,8 @@ pub struct Images {
     pub status: Option<Value>,
     pub gallery: Vec<Value>,
     pub thumbs: HashMap<String, Pixels>,
+    /// Names in the current thumbnail fetch batch; prevents duplicate requests.
+    pub loading_thumbs: HashSet<String>,
     pub prompt: TextEdit,
     pub shape: Shape,
     pub drawing: bool,
@@ -74,22 +76,42 @@ pub fn refresh(s: &mut State) {
     });
 }
 
-/// Fetch and decode pictures not shown yet, a few at a time, off the UI thread.
-fn load_thumbs(s: &mut State) {
-    let wanted: Vec<String> = s.images.gallery.iter()
+/// Pick the next batch without duplicating loaded or in-flight thumbnails.
+fn next_thumbnail_batch(gallery: &[Value], loaded: &HashSet<String>, loading: &HashSet<String>) -> Vec<String> {
+    if !loading.is_empty() {
+        return Vec::new();
+    }
+    gallery.iter()
         .filter_map(|row| row.get("name").and_then(Value::as_str).map(str::to_owned))
-        .filter(|name| !s.images.thumbs.contains_key(name))
+        .filter(|name| !loaded.contains(name) && !loading.contains(name))
         .take(24)
-        .collect();
+        .collect()
+}
+
+/// Fetch and decode pictures in sequential batches off the UI thread.
+fn load_thumbs(s: &mut State) {
+    let loaded: HashSet<String> = s.images.thumbs.keys().cloned().collect();
+    let wanted = next_thumbnail_batch(&s.images.gallery, &loaded, &s.images.loading_thumbs);
+    if wanted.is_empty() {
+        return;
+    }
+    for name in &wanted {
+        s.images.loading_thumbs.insert(name.clone());
+    }
     for name in wanted {
         crate::call(s, {
             let name = name.clone();
             move |api| api.picture(&name).ok().and_then(|bytes| decode(&bytes))
         }, move |s, decoded| {
+            s.images.loading_thumbs.remove(&name);
             if let Some((w, h, rgba)) = decoded {
                 let pixels = Pixels::new();
                 pixels.set(w, h, rgba);
                 s.images.thumbs.insert(name, pixels);
+            }
+            // Start the next group only after every request in this one settles.
+            if s.images.loading_thumbs.is_empty() {
+                load_thumbs(s);
             }
         });
     }
@@ -437,4 +459,34 @@ fn viewer(s: &State, name: &str) -> El {
     el().key("viewer-backdrop").absolute(0.0, 0.0).w_full().h_full().center()
         .fill(ca(0x000000, 0.6)).backdrop_blur(18.0)
         .child(panel)
+}
+
+#[cfg(test)]
+mod thumbnail_batch_tests {
+    use std::collections::HashSet;
+
+    use serde_json::json;
+
+    use super::next_thumbnail_batch;
+
+    #[test]
+    fn gallery_thumbnails_load_in_sequential_batches_of_twenty_four() {
+        let gallery: Vec<_> = (0..35).map(|i| json!({"name": format!("image-{i}.png")})).collect();
+        let loaded: HashSet<String> = ["image-0.png", "image-2.png"].into_iter().map(str::to_owned).collect();
+        let loading = HashSet::new();
+
+        let first = next_thumbnail_batch(&gallery, &loaded, &loading);
+        assert_eq!(first.len(), 24);
+        assert!(!first.contains(&"image-0.png".to_owned()));
+        assert!(!first.contains(&"image-2.png".to_owned()));
+
+        let pending: HashSet<String> = first.iter().cloned().collect();
+        assert!(next_thumbnail_batch(&gallery, &loaded, &pending).is_empty());
+
+        let mut loaded = loaded;
+        loaded.extend(first);
+        let second = next_thumbnail_batch(&gallery, &loaded, &HashSet::new());
+        assert_eq!(second.len(), 9);
+        assert!(second.iter().all(|name| !loaded.contains(name)));
+    }
 }
