@@ -31,7 +31,7 @@ In the desktop and web app, the **Plugin marketplace** separates discovery from 
 - **Installed**: manage enabled plugins and every skill with its origin. Disable or remove plugins here; edit or delete skills that are not owned by a plugin.
 - **Themes**: browse and preview visual themes.
 
-The **Marketplace** also has its own sidebar entry. **Settings → Extensions and MCP** remains the place to manage installed extensions and MCP servers. Installing or switching on a plugin is refused from a paired phone, because it can choose programs to run on your computer. An installed bot appears in **Kova Bots** and is edited or removed there, like any bot you made.
+The **Marketplace** also has its own entry in the default Workbench workspace navigation. The legacy classic layout keeps its previous sidebar; **Settings → Extensions and MCP** remains the place to manage installed extensions and MCP servers. Installing or switching on a plugin is refused from a paired phone, because it can choose programs to run on your computer. An installed bot appears in **Kova Bots** and is edited or removed there, like any bot you made.
 
 Skill origins:
 
