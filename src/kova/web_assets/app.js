@@ -3690,6 +3690,12 @@
       button.onclick = () => { filterKind = key; for (const [value, item] of Object.entries(filterButtons)) item.setAttribute('aria-pressed', String(value === key)); render(); };
       filterButtons[key] = button; filters.append(button);
     }
+    const sort = el('select', 'ext-sort'); sort.setAttribute('aria-label', 'Sort marketplace');
+    for (const [value, label] of [['default', 'Catalog order'], ['name-asc', 'Name A–Z'], ['name-desc', 'Name Z–A'], ['kind', 'Type']]) {
+      const option = el('option', '', label); option.value = value; sort.append(option);
+    }
+    sort.onchange = () => render();
+    filters.append(sort);
     const list = el('div', 'panel-list ext-list'), footer = el('p', 'panel-meta ext-source');
     let tab = 'marketplace', data = {catalog: null, plugins: [], skills: []}, version = 0;
     const buttons = {};
@@ -3893,6 +3899,9 @@
       if (!data.catalog) { list.append(el('p', 'panel-empty', 'Loading the marketplace…')); return; }
       const entries = data.catalog.entries.filter(entry => (filterKind === 'all' || entry.kind === filterKind)
         && matches(entry.name, entry.description, entry.tags, entry.author));
+      if (sort.value === 'name-asc') entries.sort((a, b) => a.name.localeCompare(b.name));
+      else if (sort.value === 'name-desc') entries.sort((a, b) => b.name.localeCompare(a.name));
+      else if (sort.value === 'kind') entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
       if (!entries.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'The catalog has nothing here yet.'));
       entries.forEach(renderEntry);
       footer.textContent = data.catalog.warning || (data.catalog.bundled ? 'Offline catalog bundled with Kova.' : `Marketplace source: ${data.catalog.source}`);
