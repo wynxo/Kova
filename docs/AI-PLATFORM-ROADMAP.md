@@ -92,6 +92,7 @@ Use the existing design tokens and component gallery. Prioritize:
 - Add a backend contract around the existing local and OpenAI-compatible image paths.
 - Expand provenance metadata while preserving existing sidecars.
 - Add tests for cancellation, malformed responses, unsupported capabilities, and reconnects.
+- Keep Kova's tool approval/permission system authoritative; do not silently enable llama-server's own host tools or MCP.
 
 ### Stage B — useful image backends
 - Add an optional hosted image API adapter using configured credentials and explicit remote consent.
@@ -103,7 +104,10 @@ Use the existing design tokens and component gallery. Prioritize:
 
 ### Stage C — local inference breadth
 - Unify lifecycle concepts across Ollama and managed llama.cpp without losing backend-specific safety.
-- Evaluate current llama.cpp server capabilities against the pinned build before exposing parallel decoding, continuous batching, multimodal input, constrained output, speculative decoding, or monitoring.
+- Evaluate current llama.cpp server capabilities against the pinned build before exposing Responses/Anthropic-compatible routes, reranking, parallel decoding, continuous batching, multimodal image/audio/video input, constrained output, speculative decoding, or monitoring.
+- Evaluate llama-server router mode for multiple verified local models behind one managed endpoint; preserve the current single-model manager as a fallback until process ownership and admission controls are proven.
+- Evaluate llama-server's opt-in resumable SSE replay protocol for local inference, while keeping Kova's own event IDs and authorization as the source of truth.
+- Compare upstream server sleep mode with Kova's existing idle-unload policy before exposing it.
 - Add optional MLX support for Apple Silicon as a platform-specific backend.
 - Add explicit custom local endpoint registration and read-only diagnostics; do not perform network discovery.
 
@@ -121,7 +125,9 @@ Use the existing design tokens and component gallery. Prioritize:
 - [OpenAI plugin architecture](https://developers.openai.com/plugins/concepts/plugins): plugins combine skills, MCP servers, and optional UI resources.
 - [MCP server guide](https://developers.openai.com/plugins/build/mcp-server): build controlled server-backed tools before adding UI.
 - [MCP Apps UI guide](https://developers.openai.com/plugins/build/chatgpt-ui): optional UI resources over the MCP Apps bridge.
-- [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/server): OpenAI-compatible APIs, parallel decoding, continuous batching, multimodal input, constrained JSON, tool calling, speculative decoding, and monitoring.
+- [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md): OpenAI-compatible chat-completions, Responses and embeddings routes, Anthropic Messages compatibility, reranking, parallel decoding, continuous batching, multimodal input, constrained JSON, tool calling, speculative decoding, monitoring, and router mode.
+- [llama.cpp multimodal documentation](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md): current multimodal input coverage for image, audio and video; treat it as experimental and verify model/projector compatibility.
+- [llama.cpp server development documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README-dev.md): router internals and the opt-in resumable SSE replay buffer protocol. This is implementation-level documentation; feature-gate against the exact pinned build.
 - [stable-diffusion.cpp server documentation](https://github.com/leejet/stable-diffusion.cpp/tree/master/examples/server): image/video model workflows, API families, model management, and native request schemas.
 - [ComfyUI](https://github.com/comfy-org/ComfyUI): modular local workflows, API integration, custom nodes, and multiple image/video/audio/3D model families.
 
@@ -137,6 +143,7 @@ Use the existing design tokens and component gallery. Prioritize:
 - [#521 — Multimodal capability metadata](https://github.com/wynxo/Kova/issues/521)
 - [#522 — Runtime lifecycle management](https://github.com/wynxo/Kova/issues/522)
 - [#523 — Modern llama.cpp capabilities](https://github.com/wynxo/Kova/issues/523)
+- [#577 — llama-server router mode](https://github.com/wynxo/Kova/issues/577)
 - [#524 — MLX backend](https://github.com/wynxo/Kova/issues/524)
 - [#568 — Bound image-generation responses](https://github.com/wynxo/Kova/issues/568)
 
