@@ -183,6 +183,22 @@ def install_provider_routes(app, config: Config, require_token):
         catalogs[identifier] = (time.monotonic(), models)
         return {'models': models}
 
+    @router.post('/providers/{identifier}/diagnostics',
+                  dependencies=[Depends(require_capability('models:read'))])
+    async def provider_diagnostics(identifier: str):
+        """Probe exactly one saved connection and report non-sensitive health data.
+
+        This deliberately bypasses the model-catalog cache: the user asked to
+        test the connection now. providers.list_models contacts only this
+        provider's configured URL, applies Local only, and sanitizes errors.
+        """
+        p = connected(identifier)
+        started = time.monotonic()
+        models = await catalog(p)
+        return {'ok': True, 'model_count': len(models),
+                'latency_ms': round((time.monotonic() - started) * 1000),
+                'capabilities': sorted(providers.capabilities(p))}
+
     @router.post('/providers/{identifier}/models', dependencies=write)
     async def provider_add_models(identifier: str, body: ProviderModelsBody):
         """Add more models from a provider that is already connected."""
