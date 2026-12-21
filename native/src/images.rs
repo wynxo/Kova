@@ -152,6 +152,10 @@ fn generate(s: &mut State) {
     if prompt.is_empty() || s.images.drawing {
         return;
     }
+    if prompt.chars().count() > 2_000 {
+        s.images.error = Some("Keep the prompt under 2000 characters.".into());
+        return;
+    }
     let (seed, steps, negative) = match generation_options(&s.images) {
         Ok(options) => options,
         Err(why) => {
