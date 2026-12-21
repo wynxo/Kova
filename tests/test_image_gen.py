@@ -215,7 +215,7 @@ def test_managed_binary_rejects_symlinked_bundle_directory(tmp_path, monkeypatch
     outside.mkdir()
     (outside / ".complete").write_text(digest, encoding="ascii")
     (outside / "sd-server").write_bytes(b"outside")
-    (engine_root / "redirect.d").symlink_to(outside, target_is_dir=True)
+    (engine_root / "redirect.d").symlink_to(outside, target_is_directory=True)
 
     assert image_gen._managed_binary(cfg) is None
 
