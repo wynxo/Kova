@@ -65,6 +65,7 @@
   <script defer src="/app/assets/code-header.js"></script>
   <script defer src="/app/assets/composer-history.js"></script>
   <script defer src="/app/assets/composer-mentions.js"></script>
+  <script defer src="/app/assets/widgets.js"></script>
   <script defer src="/app/assets/markdown-view.js"></script>
   <link rel="stylesheet" href="/app/assets/panes.css">
   <link rel="stylesheet" href="/app/assets/images-workspace.css">
@@ -249,6 +250,7 @@
   <!-- Action targets. Settings (settings.js) and the command palette run these;
        app.js and the panel scripts bind them by id. Nothing here is drawn. -->
   <div id="settings-actions" hidden>
+    <button id="widgets-toggle" type="button" aria-pressed="false">Enable widgets</button>
     <button id="zen-enter" type="button">Enter zen mode</button>
     <button id="theme" type="button" title="Light theme"><span id="theme-icon" class="icon i-sun" aria-hidden="true"></span><span>Light theme</span></button>
     <button id="open-shortcuts" type="button">Keyboard shortcuts</button>

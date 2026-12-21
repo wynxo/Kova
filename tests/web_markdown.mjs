@@ -183,7 +183,7 @@ document.body = new Element('body');
 const context = vm.createContext({
   Element, document, window, navigator: {clipboard: {writeText: async () => {}}},
   setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout,
-  localStorage, console, JSON, Date, String, Boolean, Set, Map, Array, RegExp,
+  localStorage, console, JSON, Date, String, Boolean, Set, Map, Array, RegExp, TextEncoder,
   hljs: {highlightElement(code) { highlights.push(code.textContent); }},
 });
 window.localStorage = localStorage;
@@ -193,8 +193,11 @@ window.DOMPurify = {
   sanitize(html, options) { sanitizeOptions.push(options); return html; },
 };
 vm.runInContext(readFileSync(new URL('../src/kova/web_assets/code-header.js', import.meta.url), 'utf8'), context);
+vm.runInContext(readFileSync(new URL('../src/kova/web_assets/widgets.js', import.meta.url), 'utf8'), context);
 vm.runInContext(readFileSync(new URL('../src/kova/web_assets/markdown-view.js', import.meta.url), 'utf8'), context);
 const Markdown = window.KovaMarkdown;
+
+
 
 const render = (text, final = true) => {
   const root = new Element('div');
@@ -203,6 +206,31 @@ const render = (text, final = true) => {
   Markdown.render(root, text, {final});
   return root;
 };
+
+const Widgets = window.KovaWidgets;
+assert.equal(Widgets.enabled(), false, 'widgets are disabled by default');
+const widgetSource = JSON.stringify({version:1,type:'card',title:'Build status',text:'All checks passed',status:'success'});
+assert.equal(Widgets.render(widgetSource), null, 'disabled widgets remain inert data');
+Widgets.setEnabled(true);
+assert.equal(Widgets.enabled(), true, 'the opt-in is persisted');
+const card = render('```kova-widget\n' + widgetSource + '\n```');
+assert.ok(card.querySelector('.kova-widget-card'), 'a valid card widget renders');
+assert.ok(card.textContent.includes('Build status') && card.textContent.includes('All checks passed'));
+const hostile = render('```kova-widget\n' + JSON.stringify({version:1,type:'card',title:'<img src=x onerror=alert(1)>',text:'<script>bad()</script>'}) + '\n```');
+assert.ok(hostile.innerHTML.includes('&lt;img'), 'widget strings are HTML-escaped');
+assert.equal(hostile.querySelector('img'), null, 'widget payload cannot inject markup');
+const progress = render('```kova-widget\n' + JSON.stringify({version:1,type:'progress',title:'Tasks',value:3,max:4}) + '\n```');
+assert.equal(progress.querySelector('progress').getAttribute('value'), '3', 'progress uses native semantics');
+const widgetTable = render('```kova-widget\n' + JSON.stringify({version:1,type:'table',title:'Checks',columns:['Name','State'],rows:[['Tests','Passed']]}) + '\n```');
+assert.equal(widgetTable.querySelectorAll('th').length, 2, 'table headers render');
+assert.equal(widgetTable.querySelector('td').textContent, 'Tests');
+assert.equal(Widgets.render(JSON.stringify({version:1,type:'unknown',title:'Nope'})), null, 'unknown types are rejected');
+assert.equal(Widgets.render(JSON.stringify({version:1,type:'card',title:'x',text:'y',html:'<b>unsafe</b>'})), null, 'unknown properties are rejected');
+assert.equal(Widgets.render(JSON.stringify({version:1,type:'progress',title:'Bad',value:5,max:2})), null, 'invalid progress values are rejected');
+assert.equal(Widgets.render(' '.repeat(17000)), null, 'oversized payloads are rejected');
+assert.equal(Widgets.render(JSON.stringify({version:1,type:'card',title:'é'.repeat(9000)})), null, 'UTF-8 byte limit rejects multibyte payloads over 16 KB');
+Widgets.setEnabled(false);
+assert.equal(Widgets.enabled(), false, 'the master switch can disable widgets again');
 
 // ---- Open fences ----------------------------------------------------------
 assert.equal(Markdown.hasOpenFence('```js\nconst a = 1;'), true, 'an unclosed fence is open');
