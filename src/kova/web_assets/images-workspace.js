@@ -363,15 +363,6 @@
       }
     }
 
-    async function loadStatus() {
-      status = await json(API);
-      renderModels();
-      syncDraw();
-      if (serverBackend()) setNotice('Prompts and pictures are sent to the configured image server, which may be on another computer.', 'warning');
-      else if (status.engine && status.engine.ready) setNotice('Pictures are generated on this computer. Prompts and pictures stay local.');
-      else setNotice(status.engine && status.engine.help || 'Set up the local image engine to start drawing.', 'warning');
-    }
-
     async function load() {
       const version = ++loadVersion;
       refresh.disabled = true;
