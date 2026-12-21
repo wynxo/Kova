@@ -95,6 +95,15 @@
       ],
     },
     {
+      id: 'images', label: 'Images', icon: 'image',
+      keywords: 'image generation pictures draw gallery local image model',
+      items: [
+        {title: 'Image generation', help: 'Generate images, manage local models, and browse saved pictures.',
+         keywords: 'images picture image model prompt gallery draw',
+         action: 'open-images-workspace', actionLabel: 'Open'},
+      ],
+    },
+    {
       id: 'memory', label: 'Memory', icon: 'brain',
       keywords: 'notes remember recall obsidian',
       items: [

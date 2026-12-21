@@ -17,7 +17,7 @@ INDEX = ASSETS / "index.html"
 SETTINGS_JS = ASSETS / "settings.js"
 SETTINGS_CSS = ASSETS / "settings.css"
 
-SECTIONS = ["General", "Chat", "Models and providers", "Memory", "Reminders", "Extensions and MCP",
+SECTIONS = ["General", "Chat", "Models and providers", "Images", "Memory", "Reminders", "Extensions and MCP",
             "Privacy", "Phone", "Install and notifications"]
 
 # Colour syntax a stylesheet may not carry when the semantic layer owns colour.
@@ -124,7 +124,7 @@ def test_every_sidebar_panel_moved_into_settings():
     actions = set(re.findall(r"action:\s*'([a-z-]+)'", source))
     for moved in ("open-memory", "open-reminders", "add-provider", "open-extensions", "open-privacy",
                   "open-mcp", "open-sounds", "install-settings", "connect-phone", "disconnect",
-                  "open-shortcuts", "open-model-settings"):
+                  "open-shortcuts", "open-model-settings", "open-images-workspace"):
         assert moved in actions, f"{moved} has no Settings row"
     assert "host: 'settings'" in source, "startup is hosted in Settings"
     assert "control: 'theme'" in source, "theme is a Settings control"

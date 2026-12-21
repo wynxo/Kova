@@ -313,3 +313,33 @@ def test_app_renders_streaming_tool_call_drafts_as_non_executable() -> None:
     assert "Draft · not executed" in cards
     assert "tool.argsNode.textContent" in cards, "partial arguments must be rendered as text"
     assert ".tool-card-step.draft" in css
+
+
+def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering() -> None:
+    html = INDEX.read_text(encoding="utf-8")
+    worker = (ASSETS / "sw.js").read_text(encoding="utf-8")
+    script = (ASSETS / "images-workspace.js").read_text(encoding="utf-8")
+    css = (ASSETS / "images-workspace.css").read_text(encoding="utf-8")
+
+    assert 'id="open-images-workspace"' in html
+    assert "Image generation" in (ASSETS / "settings.js").read_text(encoding="utf-8")
+    assert "title:'Open Images'" in APP_JS.read_text(encoding="utf-8")
+    assert html.index("panes.js") < html.index("images-workspace.js") < html.index("app.js")
+    assert "/app/assets/images-workspace.js" in worker
+    assert "/app/assets/images-workspace.css" in worker
+    assert "credentials: 'same-origin'" in script
+    assert "const API = '/images'" in script
+    assert "API + '/gallery'" in script
+    assert "API + '/generate'" in script
+    for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "new Function"):
+        assert forbidden not in script
+    assert "textContent" in script
+    assert "event.type === 'progress'" in script
+    assert "event.type === 'error'" in script
+    assert "event.type === 'done'" in script
+    assert "event.type === 'done' && event.model === model.id" in script
+    assert "configured image server" in script
+    assert "may be on another computer" in script
+    assert "var(--" in css
+    assert "--status-error" not in css and "--radius-full" not in css
+    assert COLOUR_LITERAL.findall(without_comments(css)) == [], "Images CSS must use design tokens only"

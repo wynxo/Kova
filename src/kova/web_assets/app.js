@@ -2337,6 +2337,7 @@
     const current = state.chat && !state.chat.ephemeral ? state.chat : null;
     const panel = (button, title, hint, keywords) => ({title, hint, keywords, run: () => $(button).onclick?.()});
     if (!inBots()) add('Actions', {title:'New chat', hint:'Start with an empty message box', keywords:'create start fresh compose', shortcut:shortcutKeys('new-conversation'), run:() => safe(newChat)});
+    if (!inBots() && window.KovaImages?.open) add('Actions', {title:'Open Images', hint:'Generate and browse pictures', keywords:'images image generation gallery picture draw', run:() => window.KovaImages.open()});
     if (bots) add('Actions', {title: inBots() ? 'Open Kova Chat' : 'Open Kova Bots',
       hint: inBots() ? 'Go to Chat and Work' : 'Browse your bots and their conversations',
       keywords: 'switch workspace', run: () => safe(() => changeWorkspace(inBots() ? 'kova' : 'bots'))});

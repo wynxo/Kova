@@ -65,7 +65,7 @@ function launch(id, tag = 'button') {
 // The action targets app.js owns (index.html #settings-actions), and the
 // startup card settings.js hosts. The sidebar keeps only #open-settings.
 const triggers = ['open-settings', 'theme', 'open-shortcuts', 'install-settings', 'open-sounds', 'connect-phone', 'zen-enter',
-  'add-provider', 'open-model-settings', 'open-privacy', 'open-memory', 'open-reminders', 'open-extensions',
+  'add-provider', 'open-model-settings', 'open-images-workspace', 'open-privacy', 'open-memory', 'open-reminders', 'open-extensions',
   'open-mcp', 'disconnect'];
 for (const id of triggers) launch(id);
 const autostart = launch('settings', 'details');
@@ -128,7 +128,7 @@ assert.equal(view.getAttribute('aria-describedby'), 'settings-description');
 
 const tabs = byClass(view, 'settings-tab');
 const panels = byClass(view, 'settings-section');
-const SECTIONS = ['General', 'Chat', 'Models and providers', 'Memory', 'Reminders', 'Extensions and MCP',
+const SECTIONS = ['General', 'Chat', 'Models and providers', 'Images', 'Memory', 'Reminders', 'Extensions and MCP',
   'Privacy', 'Phone', 'Install and notifications'];
 const section = label => SECTIONS.indexOf(label);
 assert.deepEqual(tabs.map(tab => tab.textContent.trim()), SECTIONS);
@@ -209,7 +209,7 @@ for (const [word, section] of [['sounds', 'General'], ['sign out', 'General'], [
   ['message style', 'Chat'], ['timestamps', 'Chat'], ['zen mode', 'Chat'],
   ['provider', 'Models and providers'], ['remember', 'Memory'], ['reminders', 'Reminders'],
   ['mcp', 'Extensions and MCP'], ['plugins', 'Extensions and MCP'], ['local only', 'Privacy'],
-  ['phone', 'Phone'], ['notifications', 'Install and notifications']]) {
+  ['phone', 'Phone'], ['notifications', 'Install and notifications'], ['images', 'Images']]) {
   search.value = word; search.dispatch('input', {});
   const shownTabs = tabs.filter(tab => !tab.hidden).map(tab => tab.textContent.trim());
   assert.ok(shownTabs.includes(section), `'${word}' should find ${section}, found ${shownTabs}`);
@@ -240,6 +240,7 @@ assert.equal($('open-memory').clicked, 1);
 for (const [label, target] of [['Reminders', 'open-reminders'], ['Extensions and MCP', 'open-extensions'],
   ['Extensions and MCP', 'open-mcp'], ['Privacy', 'open-privacy'], ['Phone', 'connect-phone'],
   ['Install and notifications', 'install-settings'], ['Models and providers', 'add-provider'],
+  ['Images', 'open-images-workspace'],
   ['General', 'open-sounds'], ['General', 'disconnect'], ['Chat', 'zen-enter']]) {
   const index = section(label);
   const before = $(target).clicked;
