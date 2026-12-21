@@ -197,6 +197,11 @@ def test_managed_binary_rejects_unpinned_or_symlinked_contents(tmp_path, monkeyp
     (marker_link / ".complete").symlink_to(external_marker)
     (marker_link / "sd-server").write_bytes(b"engine")
 
+    trailing_data = engine_root / "trailing-data.d"
+    trailing_data.mkdir()
+    (trailing_data / ".complete").write_text(digest + "\\n", encoding="ascii")
+    (trailing_data / "sd-server").write_bytes(b"engine")
+
     assert image_gen._managed_binary(cfg) is None
 
 
