@@ -65,7 +65,7 @@ function launch(id, tag = 'button') {
 // The action targets app.js owns (index.html #settings-actions), and the
 // startup card settings.js hosts. The sidebar keeps only #open-settings.
 const triggers = ['open-settings', 'theme', 'open-shortcuts', 'install-settings', 'open-sounds', 'connect-phone', 'zen-enter',
-  'add-provider', 'open-model-settings', 'open-privacy', 'open-memory', 'open-reminders', 'open-extensions',
+  'add-provider', 'open-model-settings', 'open-images-workspace', 'open-privacy', 'open-memory', 'open-reminders', 'open-extensions',
   'open-mcp', 'disconnect'];
 for (const id of triggers) launch(id);
 const autostart = launch('settings', 'details');
@@ -128,7 +128,7 @@ assert.equal(view.getAttribute('aria-describedby'), 'settings-description');
 
 const tabs = byClass(view, 'settings-tab');
 const panels = byClass(view, 'settings-section');
-const SECTIONS = ['General', 'Chat', 'Models and providers', 'Memory', 'Reminders', 'Extensions and MCP',
+const SECTIONS = ['General', 'Chat', 'Models and providers', 'Images', 'Memory', 'Reminders', 'Extensions and MCP',
   'Privacy', 'Phone', 'Install and notifications'];
 const section = label => SECTIONS.indexOf(label);
 assert.deepEqual(tabs.map(tab => tab.textContent.trim()), SECTIONS);
