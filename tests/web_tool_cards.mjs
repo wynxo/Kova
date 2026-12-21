@@ -90,6 +90,47 @@ saved.add({id: 'a', name: 'read', hint: 'notes.txt'}); saved.result({id: 'a', ou
 assert.match(saved.node.textContent, /timing unavailable/);
 assert.equal(saved.node.children[0].attrs['aria-expanded'], 'false', 'history stays folded');
 assert.doesNotMatch(saved.node.textContent, /OK/);
+// Incomplete model tool-call arguments are shown as display-only drafts.
+{
+  const live = context.cards.create({now: () => now});
+  const first = live.preview({index: 0, id: '', name: 'run_command', arguments: '{"command":"git '});
+  assert.equal(first.status, 'draft');
+  assert.ok(first.step.classList.contains('draft'));
+  assert.match(first.title.textContent, /Draft · not executed/);
+  assert.match(live.node.textContent, /Preparing 1 tool/);
+  const updated = live.preview({index: 0, id: 'call_0', name: 'run_command', arguments: '{"command":"git status"'});
+  assert.equal(updated, first, 'a late provider id still reconciles by call index');
+  assert.equal(first.argsNode.textContent, '{"command":"git status"', 'partial JSON stays incomplete until the provider finishes');
+  const complete = live.complete({index: 0, id: 'call_0', name: 'run_command',
+    args: {command: 'git status'}, label: 'Run command'});
+  assert.equal(complete, first, 'the completed call upgrades its existing draft');
+  assert.equal(first.status, 'running');
+  assert.equal(first.hintNode, null, 'preview-only hint is removed when completion has no hint');
+  assert.ok(!first.step.classList.contains('draft'));
+  assert.doesNotMatch(first.title.textContent, /Draft · not executed/);
+  assert.equal(first.argsNode.textContent, '{\n  "command": "git status"\n}');
+  assert.match(live.node.textContent, /Running 1 tool/);
+  live.result({id: 'call_0', ok: true, output: 'On branch main'});
+  assert.equal(first.status, 'ok');
+  console.log('live tool-call drafts: ok');
+}
+
+// Command output arrives incrementally and the final result reconciles the same node.
+{
+  const live = context.cards.create({now: () => now});
+  const command = live.add({id: 'cmd-1', name: 'run_command', args: {command: 'echo hello'}});
+  live.output({id: 'cmd-1', stream: 'combined', sequence: 1, chunk: 'hello '});
+  live.output({id: 'cmd-1', stream: 'combined', sequence: 2, chunk: 'world\\n'});
+  const streamed = byClass(command.body, 'tool-card-output')[0];
+  assert.equal(streamed.textContent, 'hello world\\n');
+  live.result({id: 'cmd-1', ok: true, output: 'hello world\\n'});
+  assert.equal(byClass(command.body, 'tool-card-output').length, 1, 'final result must not duplicate streamed output');
+  const finalOutput = byClass(command.body, 'tool-card-output')[0];
+  assert.notEqual(finalOutput, streamed, 'the live preview is replaced by the final output control');
+  assert.equal(finalOutput.textContent, 'hello world\\n', 'final output reconciles the streamed preview');
+  console.log('live command output: ok');
+}
+
 // File writes expose lifecycle state and reconcile the completed diff once.
 {
   const files = context.cards.create({now: () => now});
@@ -97,12 +138,12 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'staged', diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n+new'});
   assert.match(write.body.textContent, /Preview — not applied/);
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applying'});
-  assert.match(write.title.textContent, /Writing src\/demo.py/);
+  assert.match(write.title.textContent, /Writing src\\/demo.py/);
   const beforeDiffs = diffs;
   const fileChange = {path: 'src/demo.py', status: 'modified',
     diff: '--- a/src/demo.py\\n+++ b/src/demo.py\\n@@ -1 +1 @@\\n-old\\n+new'};
   files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applied', file_change: fileChange});
-  assert.match(write.title.textContent, /Saved src\/demo.py/);
+  assert.match(write.title.textContent, /Saved src\\/demo.py/);
   assert.doesNotMatch(write.body.textContent, /Preview — not applied/, 'the staged preview is replaced after applying');
   assert.equal(diffs, beforeDiffs + 1, 'the completed lifecycle renders one diff');
   files.result({id: 'write-1', name: 'write_file', ok: true, output: 'saved', file_change: fileChange});

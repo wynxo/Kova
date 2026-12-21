@@ -50,7 +50,11 @@ async def test_tool_call_accumulated(entry):
     calls = [e.tool_call for e in events if e.type == "tool_call"]
     assert len(calls) == 1
     assert calls[0]["id"] == "call_1" and calls[0]["name"] == "memory_save"
+    assert calls[0]["index"] == 0
     assert json.loads(calls[0]["arguments"]) == {"title": "Dog", "body": "Rex"}
+    deltas = [e.tool_call for e in events if e.type == "tool_call_delta"]
+    assert deltas and deltas[-1]["index"] == calls[0]["index"]
+    assert deltas[-1]["arguments"] == calls[0]["arguments"]
     assert events[-1].type == "done"
 
 

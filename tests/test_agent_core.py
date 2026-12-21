@@ -201,6 +201,20 @@ async def test_command_output_exit_timeout_and_stdin(tmp_path):
     assert not result['ok'] and 'timed out' in result['error']
 
 
+async def test_command_streams_utf8_chunks_without_changing_final_output(tmp_path):
+    chunks = []
+
+    async def receive(chunk):
+        chunks.append(chunk)
+
+    result = await run_command(
+        python_command("import os,time; os.write(1, b'first \\xe2'); time.sleep(.05); os.write(1, b'\\x82\\xac second')"),
+        tmp_path, on_output=receive)
+    assert result['ok']
+    assert ''.join(chunks) == 'first € second'
+    assert 'first' in result['output'] and 'second' in result['output']
+
+
 @pytest.mark.parametrize('timeout', [0, -1, 301, True, float('nan')])
 async def test_command_invalid_timeout(tmp_path, timeout):
     with pytest.raises(ValueError):
@@ -255,6 +269,30 @@ def real_server(tmp_path, scripts):
     finally:
         client.http.close(); server.should_exit = True; thread.join(5); listener.close()
         assert not thread.is_alive(), 'real server failed to shut down'
+
+
+def test_real_server_streams_command_output_before_tool_result(tmp_path, no_sandbox):
+    command = python_command(
+        "import time; from pathlib import Path; print('first', flush=True); "
+        "time.sleep(.4); Path('finished').write_text('yes'); print('second', flush=True)")
+    with real_server(tmp_path, [tool('run_command', {'command': command}), text('Finished')]) as (client, cfg, fake, app):
+        chat = client.create_chat(permission='full')
+        events = []
+        saw_live_output = False
+        for event in client.stream_message(chat['id'], 'run it'):
+            events.append(event)
+            if event['type'] == 'tool_output' and not saw_live_output:
+                assert not (cfg.files_path / 'finished').exists(), 'output must arrive before process exit'
+                saw_live_output = True
+        chunks = [event for event in events if event['type'] == 'tool_output']
+        result_index = next(i for i, event in enumerate(events) if event['type'] == 'tool_result')
+        assert saw_live_output and chunks
+        assert all(i < result_index for i, event in enumerate(events) if event['type'] == 'tool_output')
+        # Windows pipes preserve CRLF; compare logical lines, not platform framing.
+        assert ''.join(event['chunk'] for event in chunks).replace('\r\n', '\n') == 'first\nsecond\n'
+        assert all(event['stream'] == 'combined' for event in chunks)
+        assert events[result_index]['ok']
+        assert events[result_index]['output'] == 'first\nsecond\n'
 
 
 @pytest.mark.parametrize('decision', ['allow', 'deny'])
@@ -593,7 +631,7 @@ def test_a_sandboxed_safe_command_runs_without_a_prompt(tmp_path):
         assert (cfg.files_path / 'proof').read_text().strip() == 'sandboxed'
         result = next(event for event in events
                       if event['type'] == 'tool_result' and event['name'] == 'run_command')
-        assert result['ok'] and '"sandboxed": true' in result['output']
+        assert result['ok'] and '"sandboxed": true' in result['summary']
 
 
 def test_no_sandbox_asks_even_in_auto_and_never_runs_unconfined(tmp_path, no_sandbox):

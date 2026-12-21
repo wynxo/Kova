@@ -1790,10 +1790,16 @@
           const details = el('details', 'turn-status');
           details.append(el('summary', '', `Compacted ${event.count} messages`), el('pre', '', event.summary));
           body.insertBefore(details, activity);
+        } else if (kind === 'tool_call_delta') {
+          // Provider-supplied argument fragments are display-only until the
+          // complete tool_call event arrives and the agent validates it.
+          current = null; activity.hidden = true;
+          if (!toolGroup) { toolGroup = KovaToolCards.create(); toolGroups.push(toolGroup); body.insertBefore(toolGroup.node, activity); }
+          toolGroup.preview({...event, label: toolLabel(event.name)});
         } else if (kind === 'tool_call') {
           current = null; activity.hidden = true; toolCount += 1;
           if (!toolGroup) { toolGroup = KovaToolCards.create(); toolGroups.push(toolGroup); body.insertBefore(toolGroup.node, activity); }
-          toolGroup.add({...event, label: toolLabel(event.name), hint: toolHint(event.args)});
+          toolGroup.complete({...event, label: toolLabel(event.name), hint: toolHint(event.args)});
         } else if (kind === 'question') {
           activity.hidden = true;
           const question = questionCard(event); approvals.set(event.id, question);
@@ -1849,6 +1855,8 @@
           }
         } else if (kind === 'file_edit_staged' || kind === 'file_edit_started' || kind === 'file_edit_completed' || kind === 'file_edit_failed') {
           toolGroup?.fileEvent(event);
+        } else if (kind === 'tool_output') {
+          toolGroup?.output(event);
         } else if (kind === 'tool_result') {
           toolGroup?.result(event);
           current = null; activity.hidden = false; activityText.textContent = 'Working…'; activity.dataset.step = 'tool';

@@ -179,11 +179,18 @@ class FileSession:
 
 
 def tools(cwd: Path, sandboxed: bool = False, strict_sandbox: bool = False) -> list[Tool]:
-    async def command(args):
+    async def execute_command(args, on_output=None):
         explicitly_approved = bool(args.pop("_approved", False))
         return json.dumps(await run_command(args["command"], cwd, args.get("timeout", 60),
                                             sandboxed=sandboxed,
-                                            strict_sandbox=strict_sandbox and not explicitly_approved))
+                                            strict_sandbox=strict_sandbox and not explicitly_approved,
+                                            on_output=on_output))
+
+    async def command(args):
+        return await execute_command(args)
+
+    async def stream_command(args, on_output):
+        return await execute_command(args, on_output)
 
     def plan(args):
         return json.dumps({"ok": True, "items": args["items"]})
@@ -193,6 +200,6 @@ def tools(cwd: Path, sandboxed: bool = False, strict_sandbox: bool = False) -> l
 
     return [
         Tool("ask_user", "Ask the user a clarifying question and wait for their answer. Provide options for multiple choice or omit them for free text.", schema({"question": {"type": "string", "minLength": 1, "maxLength": 1000}, "options": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 200}}}, ["question"]), question),
-        Tool("run_command", "Run a shell command in the working folder; output and exit code. No stdin or automatic elevation. Default timeout 60 seconds, maximum 300.", schema({"command": {"type": "string", "minLength": 1, "maxLength": 200000}, "timeout": {"type": "number", "minimum": 0.01, "maximum": 300}}, ["command"]), command),
+        Tool("run_command", "Run a shell command in the working folder; output and exit code. No stdin or automatic elevation. Default timeout 60 seconds, maximum 300.", schema({"command": {"type": "string", "minLength": 1, "maxLength": 200000}, "timeout": {"type": "number", "minimum": 0.01, "maximum": 300}}, ["command"]), command, stream=stream_command),
         Tool("update_plan", "Publish a concise checklist for genuine multi-step work. Keep it updated as work progresses.", schema({"items": {"type": "array", "maxItems": 8, "items": schema({"text": {"type": "string", "minLength": 1, "maxLength": 180}, "status": {"type": "string", "enum": ["pending", "in_progress", "done"]}}, ["text", "status"])}}, ["items"]), plan),
     ]

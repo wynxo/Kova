@@ -50,8 +50,11 @@ STOPPED_RESULT = ("Error: the user stopped this call before it finished. "
                   "Do not run it again; carry on without its result.")
 
 
-async def call_tool(tool: Tool, args: dict) -> str:
-    """Run one tool: coroutines are awaited, sync tools run in a worker thread."""
+async def call_tool(tool: Tool, args: dict, *,
+                    on_output: Callable[[str], Awaitable[None]] | None = None) -> str:
+    """Run one tool, optionally forwarding bounded incremental text output."""
+    if on_output is not None and tool.stream is not None:
+        return await tool.stream(args, on_output)
     if inspect.iscoroutinefunction(tool.run):
         return await tool.run(args)
     result = await asyncio.to_thread(tool.run, args)
