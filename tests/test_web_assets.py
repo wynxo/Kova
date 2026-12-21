@@ -337,4 +337,5 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     assert "configured image server" in script
     assert "may be on another computer" in script
     assert "var(--" in css
+    assert "--status-error" not in css and "--radius-full" not in css
     assert COLOUR_LITERAL.findall(without_comments(css)) == [], "Images CSS must use design tokens only"
