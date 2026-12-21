@@ -545,3 +545,70 @@ html[data-shell="workbench"] :is(.app-switch-button, .new-chat, .search, .histor
     transition-duration:var(--motion-instant) !important;
   }
 }
+
+
+/* Workspace shortcuts use the existing app actions; they are navigation, not
+   decorative cards. Keep the visual weight below the conversation list. */
+html[data-shell="workbench"] .workbench-nav {
+  display:grid;
+  gap:var(--space-0-5);
+  margin:var(--space-3) 0 var(--space-4);
+  padding:0 var(--space-1);
+}
+html[data-shell="workbench"] .workbench-sidebar-label {
+  margin:var(--space-1) var(--space-2) var(--space-1);
+  color:var(--fg-faint);
+  font-size:var(--type-size-label);
+  font-weight:560;
+  line-height:var(--type-leading-tight);
+}
+html[data-shell="workbench"] .workbench-nav-row {
+  display:flex;
+  align-items:center;
+  gap:var(--space-3);
+  width:100%;
+  min-height:var(--space-8);
+  padding:0 var(--space-2);
+  border:0;
+  border-radius:var(--radius-sm);
+  background:transparent;
+  color:var(--fg-muted);
+  font:inherit;
+  font-size:var(--type-size-body);
+  font-weight:480;
+  text-align:left;
+  cursor:pointer;
+  transition:background-color var(--motion-fast) var(--motion-ease-standard),
+             color var(--motion-fast) var(--motion-ease-standard);
+}
+html[data-shell="workbench"] .workbench-nav-row .icon {
+  width:var(--space-4);
+  height:var(--space-4);
+  color:var(--fg-faint);
+}
+html[data-shell="workbench"] .workbench-nav-row:hover {
+  background:var(--bg-raised);
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .workbench-nav-row:hover .icon {
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .workbench-nav-row[aria-current="page"] {
+  background:var(--bg-raised);
+  color:var(--fg-default);
+  font-weight:560;
+}
+html[data-shell="workbench"] .workbench-nav-row[aria-current="page"] .icon {
+  color:var(--fg-default);
+}
+html[data-shell="workbench"] .workbench-nav-row:focus-visible {
+  outline:var(--space-0-5) solid var(--accent-default);
+  outline-offset:var(--space-0-5);
+}
+html[data-shell="workbench"] .workbench-history-label {
+  margin-top:var(--space-4);
+  margin-bottom:var(--space-2);
+}
+html[data-shell="workbench"] #chat-list {
+  margin-top:0;
+}

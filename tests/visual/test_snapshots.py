@@ -784,6 +784,9 @@ def test_workbench_layout_preview(chromium, kova):
             expect(page.locator("#welcome-greeting")).to_be_visible()
             expect(page.locator(".trace-legend")).to_be_visible()
             page.evaluate("() => document.fonts.ready")
+            expect(page.locator("#workbench-nav")).to_be_visible()
+            for label in ("Images", "Bots", "Extensions", "Models"):
+                expect(page.locator("#workbench-nav")).to_contain_text(label)
             page.mouse.move(-1, -1)
 
             for state in ("start", "chat"):
@@ -808,6 +811,15 @@ def test_workbench_layout_preview(chromium, kova):
                 horizontal_overflow = page.evaluate(
                     "() => document.documentElement.scrollWidth > window.innerWidth")
                 assert not horizontal_overflow, f"Workbench overflows horizontally at {label} width"
+
+            # The Bots shortcut switches the actual app surface; it is not a mock control.
+            if width <= 720:
+                page.locator("#menu").click()
+            page.locator("#workbench-nav [data-workbench-action=\"bots\"]").click()
+            assert "app-bots" in page.locator("body").get_attribute("class")
+            page.locator("#app-switch").click()
+            page.locator("#app-menu [data-app=\"kova\"]").click()
+            assert "app-bots" not in page.locator("body").get_attribute("class")
 
         finally:
             context.close()
