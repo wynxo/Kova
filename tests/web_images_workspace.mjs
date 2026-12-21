@@ -97,7 +97,7 @@ assert.equal(calls.filter(call => call.path === '/images').length, 1, 'initial l
 
 const prompt = find(panel.node, item => item.tagName === 'textarea');
 const generate = find(panel.node, item => item.tagName === 'button' && item.textContent === 'Generate');
-const notice = find(panel.node, item => item.className === 'images-workspace-notice');
+const notice = find(panel.node, item => item.className.split(/\\s+/).includes('images-workspace-notice'));
 assert.ok(prompt && generate && notice, 'the prompt, Generate button, and notice are present');
 prompt.value = 'A green forest clearing';
 for (const callback of prompt.listeners.input || []) callback();
