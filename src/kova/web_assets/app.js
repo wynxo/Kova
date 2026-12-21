@@ -2889,25 +2889,40 @@
   // phone can hold a stream that silently died, so watch it, say so honestly,
   // and reconnect with backoff. The server pings every 15 s.
   const STALE_MS = 45000;
-  const live = {retry: 0, timer: null, seen: 0, pinged: false, lost: false};
+  const live = {retry: 0, timer: null, seen: 0, pinged: false, lost: false, lastEventId: ''};
   function connectEvents() {
     clearTimeout(live.timer); state.events?.close();
-    const source = new EventSource('/events'); state.events = source;
-    const alive = () => { if (state.events === source) live.seen = Date.now(); };
-    source.addEventListener('open', () => {
+    const cursor = live.lastEventId ? `?after=${encodeURIComponent(live.lastEventId)}` : '';
+    const source = new EventSource(`/events${cursor}`); state.events = source;
+    const alive = event => {
       if (state.events !== source) return;
-      alive(); live.retry = 0;
+      live.seen = Date.now();
+      if (event?.lastEventId) live.lastEventId = event.lastEventId;
+    };
+    source.addEventListener('open', event => {
+      if (state.events !== source) return;
+      alive(event); live.retry = 0;
       if (live.lost) { live.lost = false; safe(resync); }
     });
-    source.addEventListener('ping', () => { live.pinged = true; alive(); });
+    source.addEventListener('ping', event => {
+      if (state.events !== source) return;
+      live.pinged = true; alive(event);
+    });
+    source.addEventListener('replay_gap', event => {
+      if (state.events !== source) return;
+      alive(event);
+      // A stale/foreign cursor cannot be replayed. Reconcile from the API.
+      safe(resync);
+    });
     source.addEventListener('bot_changed', event => {
-      if (state.events !== source || !bots) return;
-      alive();
+      if (state.events !== source) return;
+      alive(event);
+      if (!bots) return;
       try { void bots.refresh(JSON.parse(event.data).id); } catch (_) {}
     });
     source.addEventListener('conversation_state', event => {
       if (state.events !== source) return;
-      alive();
+      alive(event);
       try {
         const {chat_id: id, state: next} = JSON.parse(event.data);
         const chat = state.chats.find(item => item.id === id);
@@ -2920,7 +2935,11 @@
         renderActivity();
       } catch (_) {}
     });
-    source.addEventListener('reminder', event => { alive(); try { const reminder = JSON.parse(event.data); toast(reminder.text, 'Reminder', {sticky: true, icon: 'bell'}); window.KovaSounds?.play('reminder'); } catch (_) {} });
+    source.addEventListener('reminder', event => {
+      if (state.events !== source) return;
+      alive(event);
+      try { const reminder = JSON.parse(event.data); toast(reminder.text, 'Reminder', {sticky: true, icon: 'bell'}); window.KovaSounds?.play('reminder'); } catch (_) {}
+    });
     source.onerror = () => {
       if (state.events !== source || !state.connected) return;
       // CONNECTING means the browser is already retrying a dropped stream itself.
