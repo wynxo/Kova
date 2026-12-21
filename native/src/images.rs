@@ -997,6 +997,22 @@ mod thumbnail_batch_tests {
     }
 
     #[test]
+    fn malformed_png_headers_fail_closed_without_panicking() {
+        let mut invalid_signature = rgba_png(2, 2);
+        invalid_signature[0] = 0;
+        assert!(super::decode(&invalid_signature).is_none());
+        assert!(super::decode_full(&invalid_signature).is_none());
+
+        let truncated = b"\\x89PNG\\r\\n\\x1a\\n";
+        assert!(super::decode(truncated).is_none());
+        assert!(super::decode_full(truncated).is_none());
+
+        let mut invalid_chunk_type = rgba_png(2, 2);
+        invalid_chunk_type[12] = b'J';
+        assert!(super::decode(&invalid_chunk_type).is_none());
+    }
+
+    #[test]
     fn huge_ihdr_is_rejected_before_full_frame_decode() {
         let mut png = rgba_png(1, 1);
         png[16..20].copy_from_slice(&u32::MAX.to_be_bytes());
