@@ -34,6 +34,7 @@ import socket
 import stat
 import subprocess
 import time
+import zlib
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -61,6 +62,11 @@ MAX_PROMPT = 2_000
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #: The largest image Kova accepts back from a server.
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
+#: Bound decoder allocations for browser and native previews.
+MAX_IMAGE_DIMENSION = 8192
+MAX_IMAGE_PIXELS = 40_000_000
+#: JSON/base64 overhead plus a small allowance for response metadata.
+MAX_IMAGE_RESPONSE_BYTES = ((MAX_IMAGE_BYTES + 2) // 3) * 4 + 64 * 1024
 #: The folder inside Kova Files where pictures are saved.
 IMAGES_FOLDER = "Images"
 _NAME = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[a-z0-9-]{1,40}(-[0-9]+)?\.png\Z")
@@ -270,6 +276,28 @@ def models_dir(cfg: Config) -> Path:
 
 def output_dir(cfg: Config) -> Path:
     return Path(cfg.files_path) / IMAGES_FOLDER
+
+
+def _safe_output_dir(cfg: Config, *, create: bool = False) -> Path | None:
+    """Resolve the managed Images folder without following a symlink at that level."""
+    folder = output_dir(cfg)
+    try:
+        if create:
+            if folder.exists() or folder.is_symlink():
+                if not stat.S_ISDIR(folder.lstat().st_mode):
+                    return None
+            else:
+                folder.mkdir(parents=True, exist_ok=True)
+        info = folder.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            return None
+        parent = folder.parent.resolve(strict=True)
+        resolved = folder.resolve(strict=True)
+        if resolved.parent != parent:
+            return None
+        return resolved
+    except (OSError, RuntimeError):
+        return None
 
 
 def _state_path(cfg: Config) -> Path:
@@ -710,20 +738,101 @@ def _slug(text: str) -> str:
     return slug or "image"
 
 
+def _png_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Read and validate the PNG IHDR without decompressing image pixels."""
+    if len(data) < 33 or not data.startswith(PNG_MAGIC):
+        return None
+    if int.from_bytes(data[8:12], "big") != 13 or data[12:16] != b"IHDR":
+        return None
+    ihdr = data[16:29]
+    expected_crc = int.from_bytes(data[29:33], "big")
+    if (zlib.crc32(data[12:29]) & 0xFFFFFFFF) != expected_crc:
+        return None
+    width = int.from_bytes(ihdr[0:4], "big")
+    height = int.from_bytes(ihdr[4:8], "big")
+    bit_depth, color_type, compression, filter_method, interlace = ihdr[8:13]
+    valid_bit_depths = {
+        0: {1, 2, 4, 8, 16},
+        2: {8, 16},
+        3: {1, 2, 4, 8},
+        4: {8, 16},
+        6: {8, 16},
+    }
+    if (width <= 0 or height <= 0
+            or bit_depth not in valid_bit_depths.get(color_type, set())
+            or compression != 0 or filter_method != 0 or interlace not in (0, 1)):
+        return None
+    if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION:
+        return None
+    if width * height > MAX_IMAGE_PIXELS:
+        return None
+    return width, height
+
+
 def _save(cfg: Config, data: bytes, meta: dict) -> dict:
-    if not data.startswith(PNG_MAGIC) or len(data) > MAX_IMAGE_BYTES:
-        raise ImageGenError("The image server did not send back a PNG picture.")
-    folder = output_dir(cfg)
-    folder.mkdir(parents=True, exist_ok=True)
+    if len(data) > MAX_IMAGE_BYTES or _png_dimensions(data) is None:
+        raise ImageGenError("The image server did not send back a valid PNG within the supported dimensions.")
+    folder = _safe_output_dir(cfg, create=True)
+    if folder is None:
+        raise ImageGenError("The managed Images folder is unsafe or cannot be created. Remove the symlink and retry.")
     stem = datetime.now().strftime("%Y-%m-%d-%H%M%S") + "-" + _slug(meta["prompt"])
-    name, counter = stem + ".png", 1
-    while (folder / name).exists():
-        counter += 1
-        name = f"{stem}-{counter}.png"
-    temporary = folder / f".{secrets.token_hex(6)}.part"
-    temporary.write_bytes(data)
-    os.replace(temporary, folder / name)
-    (folder / (name[:-4] + ".json")).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    token = secrets.token_hex(8)
+    temporary = folder / f".{token}.png.part"
+    metadata_temporary = folder / f".{token}.json.part"
+    reservation = None
+    try:
+        with temporary.open("xb") as handle:
+            handle.write(data)
+        with metadata_temporary.open("x", encoding="utf-8") as handle:
+            json.dump(meta, handle, indent=2)
+
+        # Claim each candidate with exclusive creation. The reservation file
+        # coordinates concurrent saves without requiring hard-link support on
+        # the user's filesystem. Publish the completed PNG with one atomic
+        # same-directory replace, so the gallery never sees a partial image.
+        counter = 1
+        while True:
+            name = stem + (f"-{counter}" if counter > 1 else "") + ".png"
+            picture = folder / name
+            candidate_reservation = folder / f".{name}.reserve"
+            try:
+                with candidate_reservation.open("x", encoding="ascii"):
+                    pass
+            except FileExistsError:
+                counter += 1
+                continue
+            except OSError:
+                candidate_reservation.unlink(missing_ok=True)
+                raise
+            try:
+                try:
+                    picture.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    candidate_reservation.unlink(missing_ok=True)
+                    counter += 1
+                    continue
+                reservation = candidate_reservation
+                os.replace(temporary, picture)
+                break
+            except OSError:
+                candidate_reservation.unlink(missing_ok=True)
+                raise
+
+        sidecar = folder / (name[:-4] + ".json")
+        try:
+            os.replace(metadata_temporary, sidecar)
+        except OSError:
+            picture.unlink(missing_ok=True)
+            raise
+    except OSError:
+        raise ImageGenError("The picture could not be saved. Check the available disk space and try again.") from None
+    finally:
+        temporary.unlink(missing_ok=True)
+        metadata_temporary.unlink(missing_ok=True)
+        if reservation is not None:
+            reservation.unlink(missing_ok=True)
     return {**meta, "name": name}
 
 
@@ -733,6 +842,40 @@ def parse_size(size: str | None, allowed: tuple[str, ...]) -> tuple[int, int]:
         raise ImageGenError("Choose one of these sizes: " + ", ".join(allowed) + ".")
     width, height = chosen.split("x")
     return int(width), int(height)
+
+
+async def _read_image_response(response: httpx.Response) -> bytes:
+    """Read one image response with a hard cap before JSON/base64 decoding."""
+    if response.status_code != 200:
+        raise ImageGenError(f"The image server answered HTTP {response.status_code}.")
+    declared = response.headers.get("content-length")
+    if declared is not None:
+        try:
+            declared_bytes = int(declared)
+        except ValueError:
+            raise ImageGenError("The image server sent an invalid response length.") from None
+        if declared_bytes < 0 or declared_bytes > MAX_IMAGE_RESPONSE_BYTES:
+            raise ImageGenError("The image server response is too large.")
+
+    payload = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(payload) + len(chunk) > MAX_IMAGE_RESPONSE_BYTES:
+            raise ImageGenError("The image server response is too large.")
+        payload.extend(chunk)
+    try:
+        body = json.loads(payload)
+        items = body.get("data") if isinstance(body, dict) else None
+        encoded = items[0].get("b64_json") if items and isinstance(items[0], dict) else None
+        if not isinstance(encoded, str):
+            raise ImageGenError("The image server sent no picture (it must answer with b64_json).")
+        if len(encoded) > ((MAX_IMAGE_BYTES + 2) // 3) * 4:
+            raise ImageGenError("The image server did not send a PNG picture.")
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        raise ImageGenError("The image server sent an invalid image response.") from None
+    if len(data) > MAX_IMAGE_BYTES or not data.startswith(PNG_MAGIC):
+        raise ImageGenError("The image server did not send a PNG picture.")
+    return data
 
 
 async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str | None = None,
@@ -783,15 +926,10 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
                 url = await engine.url_for(model_label)
             async with egress.AsyncClient(transport=engine.transport,
                                           timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=10)) as client:
-                response = await client.post(url + "/v1/images/generations", json={
-                    "prompt": body_prompt, "n": 1, "size": f"{width}x{height}", "output_format": "png"})
-            if response.status_code != 200:
-                raise ImageGenError(f"The image server answered HTTP {response.status_code}.")
-            items = response.json().get("data") or []
-            encoded = items[0].get("b64_json") if items and isinstance(items[0], dict) else None
-            if not isinstance(encoded, str):
-                raise ImageGenError("The image server sent no picture (it must answer with b64_json).")
-            data = base64.b64decode(encoded, validate=True)
+                async with client.stream("POST", url + "/v1/images/generations", json={
+                        "prompt": body_prompt, "n": 1, "size": f"{width}x{height}",
+                        "output_format": "png"}) as response:
+                    data = await _read_image_response(response)
         except egress.LocalOnlyError as exc:
             raise ImageGenError(str(exc)) from None
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
@@ -816,28 +954,46 @@ def image_path(cfg: Config, name: str) -> Path | None:
     """A saved picture by name, confined to the Images folder; ``None`` otherwise."""
     if not _NAME.match(name or ""):
         return None
-    path = output_dir(cfg) / name
+    folder = _safe_output_dir(cfg)
+    if folder is None:
+        return None
+    path = folder / name
     if path.is_symlink() or not path.is_file():
         return None
     return path
 
 
+def _read_gallery_metadata(path: Path) -> dict:
+    """Read a regular sidecar without following symlinks or racing a replacement."""
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode):
+            return {}
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+            opened = os.fstat(handle.fileno())
+            if (not stat.S_ISREG(opened.st_mode)
+                    or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)):
+                return {}
+            loaded = json.load(handle)
+        if not isinstance(loaded, dict):
+            return {}
+        return {key: loaded.get(key) for key in
+                ("prompt", "negative", "model", "width", "height", "seed", "steps", "seconds", "created")}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def gallery(cfg: Config, *, limit: int = 200) -> list[dict]:
-    folder = output_dir(cfg)
-    if not folder.is_dir():
+    folder = _safe_output_dir(cfg)
+    if folder is None:
         return []
     rows = []
     for path in sorted(folder.glob("*.png"), key=lambda item: item.name, reverse=True)[:limit]:
         if not _NAME.match(path.name) or path.is_symlink():
             continue
-        meta: dict = {}
-        try:
-            loaded = json.loads((folder / (path.name[:-4] + ".json")).read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                meta = {key: loaded.get(key) for key in
-                        ("prompt", "negative", "model", "width", "height", "seed", "steps", "seconds", "created")}
-        except (OSError, ValueError):
-            pass
+        meta = _read_gallery_metadata(folder / (path.name[:-4] + ".json"))
         rows.append({"name": path.name, **meta})
     return rows
 
