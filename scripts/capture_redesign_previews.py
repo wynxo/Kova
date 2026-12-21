@@ -81,7 +81,7 @@ def main():
                     page.wait_for_timeout(120)
                     visible = page.locator(".concept:visible").count()
                     assert visible == 1, f"{title}: expected one visible concept, got {visible}"
-                    screenshot = page.screenshot(full_page=True, animations="disabled", caret="hide")
+                    screenshot = page.screenshot(full_page=False, animations="disabled", caret="hide")
                     path = OUT / f"{filename}.png"
                     with Image.open(BytesIO(screenshot)) as image:
                         clean = image.convert("RGB")
