@@ -1,0 +1,51 @@
+name: Redesign previews
+
+on:
+  push:
+    branches: [design/five-product-redesigns]
+    paths:
+      - "design/redesigns/**"
+      - "scripts/capture_redesign_previews.py"
+      - ".github/workflows/redesign-previews.yml"
+      - "src/kova/web_assets/tokens.css"
+      - "src/kova/web_assets/fonts/**"
+  pull_request:
+    paths:
+      - "design/redesigns/**"
+      - "scripts/capture_redesign_previews.py"
+      - ".github/workflows/redesign-previews.yml"
+      - "src/kova/web_assets/tokens.css"
+      - "src/kova/web_assets/fonts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: redesign-previews
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Render five redesigns in Chromium
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.64.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version-file: .python-version
+          enable-cache: true
+      - name: Install visual dependencies
+        run: uv run --locked --group visual playwright install chromium
+      - name: Capture previews and test visible interactions
+        run: uv run --locked --group visual python scripts/capture_redesign_previews.py
+      - name: Upload all five screenshots and the comparison sheet
+        uses: actions/upload-artifact@v4
+        with:
+          name: kova-five-redesigns
+          path: artifacts/kova-redesigns/
+          if-no-files-found: error
+          retention-days: 14
