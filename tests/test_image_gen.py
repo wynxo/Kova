@@ -413,6 +413,35 @@ def test_generate_without_a_model_says_what_to_do(tmp_path):
         asyncio.run(image_gen.generate(load_config(tmp_path), image_gen.ImageEngine(load_config(tmp_path)), "fox"))
 
 
+@posix_only
+def test_queued_generation_uses_fallback_model_after_removal(engine_home):
+    cfg, log = engine_home
+    blobs = {"a.gguf": b"a" * 3000, "b.gguf": b"b" * 2000, "vae.safetensors": b"v" * 1000}
+    asyncio.run(drain(image_gen.install_model(cfg, "two", profile(8), transport=serve(blobs))))
+    engine = image_gen.ImageEngine(cfg)
+
+    async def run():
+        await engine.lock.acquire()
+        try:
+            pending = asyncio.create_task(image_gen.generate(cfg, engine, "fox"))
+            # Let generate queue behind the lock before removal completes.
+            await asyncio.sleep(0)
+            image_gen.remove_model(cfg, "one")
+        finally:
+            engine.lock.release()
+        return await pending
+
+    try:
+        result = asyncio.run(run())
+    finally:
+        engine.stop()
+
+    assert result["model"] == "two"
+    requests = [json.loads(line) for line in log.read_text().splitlines()]
+    assert len(requests) == 1
+    assert str(image_gen.models_dir(cfg) / "b.gguf") in requests[0]["argv"]
+
+
 def test_without_an_engine_the_help_names_the_fix(tmp_path, monkeypatch):
     monkeypatch.setattr(image_gen.shutil, "which", lambda name: None)
     found, reason = image_gen.find_engine(load_config(tmp_path))
@@ -452,6 +481,50 @@ def test_status_rates_every_model(http, monkeypatch):
     assert {row["id"] for row in body["models"]} == {m.id for m in image_gen.CATALOG}
     assert body["active"] is None and body["enabled"] is False
     assert set(body["hardware"]) == {"gpu", "vram_bytes", "ram_bytes", "free_disk", "os"}
+
+
+def test_image_model_removal_serializes_with_engine_use(http, monkeypatch):
+    client, app, cfg = http
+
+    class TrackingLock:
+        def __init__(self):
+            self.held = False
+
+        async def __aenter__(self):
+            assert not self.held
+            self.held = True
+
+        async def __aexit__(self, *_):
+            self.held = False
+
+    class TrackingEngine:
+        def __init__(self):
+            self.lock = TrackingLock()
+            self.stopped = False
+
+        def status(self):
+            assert self.lock.held
+            return {"model": "sd15"}
+
+        def stop(self):
+            if self.stopped:
+                return
+            assert self.lock.held
+            self.stopped = True
+
+    image_engine = TrackingEngine()
+    app.state.image_engine = image_engine
+    removed = []
+
+    def remove_model(config, model_id):
+        removed.append((model_id, image_engine.lock.held))
+
+    monkeypatch.setattr(image_gen, "remove_model", remove_model)
+    response = client.delete("/images/models/sd15")
+    assert response.status_code == 200 and response.json() == {"removed": "sd15"}
+    assert image_engine.stopped
+    assert removed == [("sd15", True)]
+    assert image_engine.lock.held is False
 
 
 def test_routes_refuse_what_they_cannot_do(http):
