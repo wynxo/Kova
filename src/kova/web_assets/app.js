@@ -3703,7 +3703,7 @@
       const button = el('button', '', label); button.type = 'button'; button.setAttribute('role', 'tab');
       button.onclick = () => {
         if (tab === key) return;
-        window.KovaThemeGallery.dismissEmbedded();
+        window.KovaThemeGallery?.dismissEmbedded?.();
         tab = key;
         render();
       };
@@ -3726,7 +3726,7 @@
     themePanel.setAttribute('role', 'tabpanel');
     themePanel.setAttribute('aria-labelledby', buttons.theme.id);
     dialog.append(themePanel);
-    dialog.addEventListener('close', () => window.KovaThemeGallery.dismissEmbedded());
+    dialog.addEventListener('close', () => window.KovaThemeGallery?.dismissEmbedded?.());
     search.oninput = () => render();
     const ORIGINS = {learned: 'Learned by Kova', catalog: 'From the catalog', yours: 'Added by you', plugin: 'Plugin'};
     const matches = (...parts) => {
