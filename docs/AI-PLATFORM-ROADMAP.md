@@ -49,15 +49,17 @@ Suggested backends:
 
 - **Local stable-diffusion.cpp:** retain as the default offline-capable backend, with pinned artifacts and explicit model downloads.
 - **ComfyUI:** optional user-configured endpoint and user-selected workflow. It is valuable when users need graph workflows, model families, LoRAs, masks, video, or reusable pipelines. Never scan the LAN or infer an endpoint.
-- **Hosted image API:** optional, explicitly selected, credentialed through the existing provider secret store, with a clear remote-data warning and strict Local only enforcement.
+- **Hosted GPT Image API:** optional, explicitly selected, credentialed through the existing provider secret store, with a clear remote-data warning and strict Local only enforcement. Current official docs describe GPT Image 2.6 Sunburst and Flare, complexity control, markup-guided edits, SVG/GIF output, and partial-image streaming. Keep the direct Image API and the Responses API image tool as separate integration shapes.
 - **Plugin backend:** a plugin may contribute an MCP tool or a future constrained backend adapter, but it must declare network destinations, auth needs, capabilities, and local/remote processing. Installing a plugin must never silently start a server or send an image.
 
 Keep the backend contract small: capability description, generation/edit request, progress, cancellation, and a normalized asset result. Do not pretend every backend supports seeds, negative prompts, masks, multi-image output, or editing.
 
 Separate two hosted integration shapes rather than flattening them into one generic HTTP call:
 
-- **Image API adapter:** direct generation and edit requests. The current API documents generation and editing endpoints, reference images, mask-based edits, markup-guided edits, quality/size/format/compression controls, and multi-turn edit continuation where available. Newer GPT Image API variants also document SVG and animated GIF output; Kova's asset model must therefore preserve the actual media type rather than assume every output is PNG.
-- **Responses API image tool:** conversational/model-directed generation and editing using `action: "auto" | "generate" | "edit"`. The stream can include intermediate image previews and a final image-generation call, and the result can include a revised prompt. This is a different interaction model from calling an image endpoint directly and belongs in the conversation event protocol.
+- **Image API adapter:** direct `/v1/images/generations` and `/v1/images/edits` requests. GPT Image 2.6 Sunburst/Flare document quality (`low` through `max`), complexity (`low`, `medium`, `high`), custom dimensions, background control, PNG/JPEG/WebP, SVG, animated GIF, reference images, masks, and markup-guided edits. Preserve the actual media type rather than assuming every result is a PNG.
+- **Responses API image tool:** conversational/model-directed generation and editing with model-selected behavior, image inputs/outputs in context, revised prompts, and streamed partial-image events. The Images API can also stream 0–3 partial images. Kova's event protocol should distinguish partial previews from the final immutable asset and must never let a partial image masquerade as a completed result.
+
+The upstream docs identify GPT Image 2.6 Sunburst and Flare as the newer options for detailed visual work and faster iteration. They document that `gpt-image-1` was shut down on October 23, 2026; new adapters must not target retired model IDs. GPT Image 2.6 features and output formats must be capability-gated against the selected model and endpoint, not guessed from a family name.
 
 For multi-turn edits, make retention explicit. The upstream API documents continuing edits by request ID in supported configurations and an encrypted edit-state path for Zero Data Retention projects. Kova should not silently persist hosted image state; expose the data-retention choice, honor provider/project policy, and let users clear retained state.
 
@@ -122,8 +124,8 @@ Use the existing design tokens and component gallery. Prioritize:
 
 ## External references
 
-- [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation): Image API generation/edit endpoints, reference and mask inputs, markup-guided edits, current GPT Image model families, output formats, and multi-turn edit continuation.
-- [OpenAI image generation tool guide](https://developers.openai.com/api/docs/guides/tools-image-generation): model-directed Responses API image generation/editing, action selection, and image-generation call results.
+- [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation): GPT Image 2.6, complexity control, partial-image streaming, markup-guided edits, SVG/GIF output, and Image API generation/edit endpoints.
+- [OpenAI image generation tool guide](https://developers.openai.com/api/docs/guides/tools-image-generation): model-directed Responses API image generation/editing, tool-call events, and supported model requirements.
 - [OpenAI plugin architecture](https://developers.openai.com/plugins/concepts/plugins): plugins combine skills, MCP servers, and optional UI resources.
 - [MCP server guide](https://developers.openai.com/plugins/build/mcp-server): build controlled server-backed tools before adding UI.
 - [MCP Apps UI guide](https://developers.openai.com/plugins/build/chatgpt-ui): optional UI resources over the MCP Apps bridge.
@@ -133,6 +135,8 @@ Use the existing design tokens and component gallery. Prioritize:
 - [llama.cpp server sleep mode and prompt cache](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md): sleep after inactivity and the experimental on-disk prompt cache. The cache stores prompt tokens in readable local files, so privacy safeguards are mandatory.
 - [stable-diffusion.cpp server documentation](https://github.com/leejet/stable-diffusion.cpp/tree/master/examples/server): image/video model workflows, API families, model management, and native request schemas.
 - [ComfyUI](https://github.com/comfy-org/ComfyUI): modular local workflows, API integration, custom nodes, and multiple image/video/audio/3D model families.
+- [Comfy API v2 SDK guide](https://docs.comfy.org/development/api-development/sdks): versioned workflow API, Python/TypeScript clients, assets, durable jobs, live events, and self-hosted proxy setup.
+- [ComfyUI workflow API format](https://docs.comfy.org/development/api-development/workflow-api-format): exportable API-format workflow JSON rather than the regular editor save format.
 
 ## Related Kova work
 
