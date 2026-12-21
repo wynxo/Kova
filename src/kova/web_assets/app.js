@@ -3675,7 +3675,7 @@
   // is written until Install. Skills show where they came from and, unless a
   // plugin owns them, can be read, edited and deleted here.
   {
-    const launch = $('open-extensions'), enc = encodeURIComponent;
+    const launch = $('open-extensions'), marketplaceLaunch = $('open-marketplace'), enc = encodeURIComponent;
     const dialog = el('dialog', 'panel ext-dialog'); dialog.setAttribute('aria-label', 'Plugin marketplace');
     const head = el('div', 'dialog-head'), close = iconButton('x', 'Close extensions');
     close.onclick = () => dialog.close(); head.append(el('h2', '', 'Plugin marketplace'), close);
@@ -3903,7 +3903,8 @@
       if (current !== version) return;
       data = {plugins, skills, catalog}; render();
     }
-    launch.onclick = () => safe(async () => { sidebar(false); dialog.showModal(); render(); await refresh(); });
+    launch.onclick = () => safe(async () => { sidebar(false); tab = 'installed'; dialog.showModal(); render(); await refresh(); });
+    marketplaceLaunch.onclick = () => safe(async () => { sidebar(false); tab = 'marketplace'; dialog.showModal(); render(); await refresh(); });
   }
   {
     let installPrompt = null;
