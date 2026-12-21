@@ -208,7 +208,7 @@ async def test_command_streams_utf8_chunks_without_changing_final_output(tmp_pat
         chunks.append((stream, chunk))
 
     result = await run_command(
-        python_command("import os,time; os.write(1, b'first \\xe2'); time.sleep(.05); os.write(1, b'\\x82\\xac second'); os.write(2, b'warning')"),
+        python_command("import os,time; os.write(1, b'first ' + bytes([226])); time.sleep(.05); os.write(1, bytes([130,172]) + b' second'); os.write(2, b'warning')"),
         tmp_path, on_output=receive)
     assert result['ok']
     assert ''.join(chunk for stream, chunk in chunks if stream == 'stdout') == 'first € second'
