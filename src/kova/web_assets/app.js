@@ -2892,7 +2892,10 @@
       alive(event); live.retry = 0;
       if (live.lost) { live.lost = false; safe(resync); }
     });
-    source.addEventListener('ping', event => { live.pinged = true; alive(event); });
+    source.addEventListener('ping', event => {
+      if (state.events !== source) return;
+      live.pinged = true; alive(event);
+    });
     source.addEventListener('replay_gap', event => {
       if (state.events !== source) return;
       alive(event);
@@ -2900,8 +2903,9 @@
       safe(resync);
     });
     source.addEventListener('bot_changed', event => {
-      if (state.events !== source || !bots) return;
+      if (state.events !== source) return;
       alive(event);
+      if (!bots) return;
       try { void bots.refresh(JSON.parse(event.data).id); } catch (_) {}
     });
     source.addEventListener('conversation_state', event => {
@@ -2919,7 +2923,11 @@
         renderActivity();
       } catch (_) {}
     });
-    source.addEventListener('reminder', event => { alive(event); try { const reminder = JSON.parse(event.data); toast(reminder.text, 'Reminder', {sticky: true, icon: 'bell'}); window.KovaSounds?.play('reminder'); } catch (_) {} });
+    source.addEventListener('reminder', event => {
+      if (state.events !== source) return;
+      alive(event);
+      try { const reminder = JSON.parse(event.data); toast(reminder.text, 'Reminder', {sticky: true, icon: 'bell'}); window.KovaSounds?.play('reminder'); } catch (_) {}
+    });
     source.onerror = () => {
       if (state.events !== source || !state.connected) return;
       // CONNECTING means the browser is already retrying a dropped stream itself.
