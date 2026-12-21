@@ -440,9 +440,43 @@ def _managed_binary(cfg: Config) -> Path | None:
     folder = _safe_engine_directory(cfg)
     if folder is None:
         return None
-    # Only an unpacked bundle that finished (its .complete marker) counts.
-    found = [path for bundle in folder.glob("*.d") if (bundle / ".complete").is_file()
-             for path in bundle.rglob("sd-server*") if path.name in ENGINE_NAMES and path.is_file()]
+    # A completion marker is meaningful only when it matches an archive digest
+    # pinned in this build. Never trust a marker or executable reached by symlink.
+    trusted_digests = {record[2] for record in ENGINE_BUILDS.values()}
+    if not trusted_digests:
+        return None
+    found: list[Path] = []
+    try:
+        for entry in folder.iterdir():
+            if not entry.name.endswith(".d"):
+                continue
+            try:
+                entry_info = entry.lstat()
+                if not stat.S_ISDIR(entry_info.st_mode):
+                    continue
+                bundle = entry.resolve(strict=True)
+                if bundle.parent != folder:
+                    continue
+                marker = bundle / ".complete"
+                marker_info = marker.lstat()
+                if not stat.S_ISREG(marker_info.st_mode):
+                    continue
+                if marker.read_text(encoding="ascii").strip() not in trusted_digests:
+                    continue
+                for path in bundle.rglob("*"):
+                    if path.name not in ENGINE_NAMES:
+                        continue
+                    info = path.lstat()
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    resolved = path.resolve(strict=True)
+                    if not resolved.is_relative_to(bundle):
+                        continue
+                    found.append(resolved)
+            except (OSError, RuntimeError, UnicodeError):
+                continue
+    except (OSError, RuntimeError):
+        return None
     return found[0] if len(found) == 1 else None
 
 
