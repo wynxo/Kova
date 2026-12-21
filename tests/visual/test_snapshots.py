@@ -784,9 +784,13 @@ def test_workbench_layout_preview(chromium, kova):
             expect(page.locator("#welcome-greeting")).to_be_visible()
             expect(page.locator(".trace-legend")).to_be_visible()
             page.evaluate("() => document.fonts.ready")
+            if width <= 720:
+                page.locator("#menu").click()
             expect(page.locator("#workbench-nav")).to_be_visible()
             for label in ("Images", "Bots", "Extensions", "Models"):
                 expect(page.locator("#workbench-nav")).to_contain_text(label)
+            if width <= 720:
+                page.locator("#sidebar-close").click()
             page.mouse.move(-1, -1)
 
             for state in ("start", "chat"):
