@@ -127,6 +127,35 @@ def test_a_model_that_does_not_fit_is_refused_before_downloading(tmp_path):
         asyncio.run(drain(image_gen.install_model(cfg, "z-image-turbo-q8", profile(4, ram=64))))
 
 
+# -- managed image output directory ---------------------------------------------
+
+
+@pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
+def test_image_output_directory_symlink_is_rejected_for_read_and_write(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    cfg.files_path.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    name = "2026-12-21-120000-outside-image.png"
+    (outside / name).write_bytes(image_gen.PNG_MAGIC + b"fixture")
+    (cfg.files_path / image_gen.IMAGES_FOLDER).symlink_to(outside, target_is_directory=True)
+
+    assert image_gen.gallery(cfg) == []
+    assert image_gen.image_path(cfg, name) is None
+    with pytest.raises(image_gen.ImageGenError, match="managed Images folder is unsafe"):
+        image_gen._save(cfg, image_gen.PNG_MAGIC + b"new", {"prompt": "new picture"})
+    assert sorted(path.name for path in outside.iterdir()) == [name]
+
+
+def test_image_output_directory_accepts_a_normal_managed_folder(tmp_path):
+    cfg = load_config(tmp_path)
+    cfg.files_path = tmp_path / "files"
+    row = image_gen._save(cfg, image_gen.PNG_MAGIC + b"fixture", {"prompt": "managed picture"})
+    assert image_gen.image_path(cfg, row["name"]) is not None
+    assert image_gen.gallery(cfg)[0]["name"] == row["name"]
+
+
 # -- the engine and generating ----------------------------------------------------
 
 @pytest.fixture
