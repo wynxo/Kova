@@ -54,6 +54,7 @@ for (const id of ['theme', 'web']) $(id).append(new Element('span'));
 $('mode').value = 'work';
 const footer = new Element(), actions = new Element(); footer.append(actions); actions.append($('disconnect'));
 const requests = [], prefs = new Map();
+let diagnosticFailure = null;
 let restoreResponse = null;
 let defaultModel = '';
 let sidebarProjects = [];
@@ -110,8 +111,14 @@ const sandbox = {
       return {ok: true, json: async () => ({id: 'uploaded', chat_id: 'new-chat', name: file.name,
         mime: file.type || 'text/plain', size: file.size, pages: null})};
     }
+    if (path.endsWith('/diagnostics') && options.method === 'POST') {
+      return diagnosticFailure
+        ? {ok: false, status: 400, json: async () => ({detail: diagnosticFailure})}
+        : {ok: true, status: 200, json: async () => ({ok: true, model_count: 7, latency_ms: 42, capabilities: ['api_key', 'tools']})};
+    }
     const payloads = {
       '/chats': sidebarChats,
+      '/models': [],
       '/projects': sidebarProjects,
       // The capability contract the server declares, and the catalog with it.
       '/capabilities': {provider: 'openai', capabilities: ['api_key', 'tools'],
@@ -156,7 +163,7 @@ const sandbox = {
   },
 };
 let source = readFileSync(new URL('../src/kova/web_assets/app.js', import.meta.url), 'utf8');
-source = source.replace('controls(); start();', 'globalThis.test = {parseCommand, dispatchCommand, commandPicker, commands, state, controls, turnView, setChat, toolSummary, toolHint, toolLabel, toggleSidebar, stop, renderModels, closeProvider, showProviderModels, readEvents, openChat, newChat, newIncognito, send, sendText, runNextQueued, queueMessage, steerMessage, loadQueue, applyCapabilities, refreshCapabilities, openModelSettings, providerKindChanged, attachFiles, pendingAttachments, renderAttachments, applyShare, readWorkerShare, openLocalModels, installLocalModel, openPalette, commandPalette, paletteSearch, paletteRunSearch, history, togglePin, noteChatState, renderActivity, activityPanel, loadingChats, disconnected, inlineRename, refreshChats, isQuickChat, QUICK_TITLE_PREFIX};');
+source = source.replace('controls(); start();', 'globalThis.test = {parseCommand, dispatchCommand, commandPicker, commands, state, controls, turnView, setChat, toolSummary, toolHint, toolLabel, toggleSidebar, stop, renderModels, renderProviders, refreshProviders, closeProvider, showProviderModels, readEvents, openChat, newChat, newIncognito, send, sendText, runNextQueued, queueMessage, steerMessage, loadQueue, applyCapabilities, refreshCapabilities, openModelSettings, providerKindChanged, attachFiles, pendingAttachments, renderAttachments, applyShare, readWorkerShare, openLocalModels, installLocalModel, openPalette, commandPalette, paletteSearch, paletteRunSearch, history, togglePin, noteChatState, renderActivity, activityPanel, loadingChats, disconnected, inlineRename, refreshChats, isQuickChat, QUICK_TITLE_PREFIX};');
 // palette.js, shortcuts.js, chat_list.js, diff.js, tool-cards.js, reasoning.js
 // and code-header.js are plain scripts, like app.js: load them first so app.js
 // builds its command registry, tool cards, reasoning rows, diff hooks and code
@@ -401,6 +408,30 @@ assert.equal($('provider-url').placeholder, 'https://example.com/v1');
 assert.equal($('provider-headers-row').hidden, false);
 assert.equal($('provider-key-row').hidden, false);
 console.log('Provider setup fields follow declared capabilities passed');
+
+// The explicit connection test probes only the saved provider and keeps its
+// status copy free of URLs and credentials.
+await sandbox.test.refreshProviders(); await tick();
+const providerHost = $('providers-panel');
+const providerRow = byClass(providerHost, 'providers-row')[0];
+assert.ok(providerRow, 'the connected provider row is rendered');
+const diagnosticButton = buttons(providerRow).find(button => button.textContent === 'Test connection');
+assert.ok(diagnosticButton, 'connected providers expose Test connection');
+diagnosticButton.onclick(); await tick(); await tick();
+assert.ok(requests.some(request => request.path === '/providers/openai/diagnostics'),
+  'the button tests the selected saved provider');
+const diagnosticStatus = byClass(providerRow, 'providers-row-diagnostic')[0];
+assert.equal(diagnosticStatus.hidden, false);
+assert.equal(diagnosticStatus.dataset.status, 'success');
+assert.match(diagnosticStatus.textContent, /Connected · 7 models · 42 ms/);
+assert.equal(diagnosticStatus.textContent.includes('api.openai.com'), false);
+
+diagnosticFailure = 'Authentication failed. Check this provider key.';
+diagnosticButton.onclick(); await tick(); await tick();
+assert.equal(diagnosticStatus.dataset.status, 'error');
+assert.match(diagnosticStatus.textContent, /Connection failed: Authentication failed/);
+assert.equal(diagnosticStatus.textContent.includes('private-key'), false);
+console.log('Provider diagnostics UI success and failure states passed');
 
 // Byte-by-byte delivery covers partial UTF-8, CRLF boundaries and multiple frames.
 const wire = new TextEncoder().encode('event: text\r\ndata: {"type":"text","text":"hé🔥"}\r\n\r\ndata: {"type":"done"}\n\n');
