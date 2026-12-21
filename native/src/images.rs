@@ -182,7 +182,7 @@ fn configured_server(status: Option<&Value>) -> bool {
         .and_then(Value::as_str) == Some("server")
 }
 
-fn can_draw(status: Option<&Value>, drawing: bool, prompt: &str) -> bool {
+fn can_draw_available(status: Option<&Value>, drawing: bool, prompt: &str) -> bool {
     if drawing || prompt.trim().is_empty() {
         return false;
     }
@@ -270,7 +270,7 @@ fn composer(s: &State) -> El {
     let status = s.images.status.as_ref();
     let active = status.map(|v| text_of(v, "active")).unwrap_or("");
     let server_backend = configured_server(status);
-    let can_draw = can_draw(status, s.images.drawing, &s.images.prompt.text);
+    let can_draw = can_draw_available(status, s.images.drawing, &s.images.prompt.text);
     let input = text_input(&s.images.prompt, TextStyle::new(17.0, 450.0)).key("images-prompt")
         .label("Describe the picture")
         .placeholder("A lighthouse on a cliff at dusk, in soft watercolour…", c(FAINT))
@@ -301,7 +301,7 @@ fn composer(s: &State) -> El {
         "Using the configured image server. It may be remote; prompts and pictures are sent to that endpoint.".to_string()
     } else if active.is_empty() {
         "Pick a local model below to start drawing.".to_string()
-    } else if !can_draw(status, false, "ready") {
+    } else if !can_draw_available(status, false, "ready") {
         status.and_then(|v| v.get("engine")).map(|e| text_of(e, "help").to_owned()).unwrap_or_default()
     } else {
         format!("Drawing locally with {}. Press Enter to draw.", model_name(s, active))
@@ -473,7 +473,7 @@ fn viewer(s: &State, name: &str) -> El {
 
 #[cfg(test)]
 mod backend_tests {
-    use super::{can_draw, configured_server, privacy_copy};
+    use super::{can_draw_available, configured_server, privacy_copy};
     use serde_json::json;
 
     #[test]
@@ -483,7 +483,7 @@ mod backend_tests {
             "engine": {"ready": true, "source": "server"}
         });
         assert!(configured_server(Some(&status)));
-        assert!(can_draw(Some(&status), false, "a fox in a forest"));
+        assert!(can_draw_available(Some(&status), false, "a fox in a forest"));
         assert!(!can_draw(Some(&status), false, "   "));
         assert!(!can_draw(Some(&status), true, "a fox in a forest"));
     }
