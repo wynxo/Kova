@@ -538,7 +538,7 @@ mod advanced_options_tests {
     #[test]
     fn negative_prompt_is_bounded_by_characters() {
         let mut images = Images::default();
-        images.negative = TextEdit::new(&"é".repeat(2_001));
+        images.negative = TextEdit::new("é".repeat(2_001));
         assert!(generation_options(&images).unwrap_err().contains("negative prompt"));
     }
 }
