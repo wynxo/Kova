@@ -326,8 +326,9 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     assert "/app/assets/images-workspace.js" in worker
     assert "/app/assets/images-workspace.css" in worker
     assert "credentials: 'same-origin'" in script
-    for route in ("/images", "/images/gallery", "/images/generate"):
-        assert route in script
+    assert "const API = '/images'" in script
+    assert "API + '/gallery'" in script
+    assert "API + '/generate'" in script
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "new Function"):
         assert forbidden not in script
     assert "textContent" in script
