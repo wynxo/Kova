@@ -8,10 +8,17 @@ the same HTTP API. Nothing here stores chats, settings or extensions of its own.
 It has two pages so far. **Images** draws pictures on this computer: it shows what the
 hardware can run, rates every image model for it with the recommended one marked, downloads
 the one you pick with progress, and keeps a gallery with a full-size viewer (see
-[docs/IMAGES.md](../docs/IMAGES.md)). It opens on the **Marketplace**: live GPU artwork for every bot, plugin and skill, a featured
-shelf, a shelf per kind, search, and a detail sheet that runs the server's install flow
-(download → checksum → show what it adds → confirm). With no server running it shows the
-catalog bundled with Kova and turns installs off.
+[docs/IMAGES.md](../docs/IMAGES.md)). Gallery previews are streamed row-by-row to a maximum
+256-pixel edge and 256 KiB of RGBA pixels each. PNG decode work is serialized, with decoder
+scratch allocations capped at 8 MiB and interlaced preview frame buffers also capped at
+8 MiB; larger interlaced previews are skipped rather than allocating a huge frame. Opening
+a picture fetches its original on demand, subject to an 80 MiB (20.9 million-pixel) viewer
+limit, and only one full-size load runs at a time. With the full-size
+image closed, Kova retains only its small preview. It opens on the **Marketplace**: live GPU
+artwork for every bot, plugin and skill, a featured shelf, a shelf per kind, search, and a
+detail sheet that runs the server's install flow (download → checksum → show what it adds →
+confirm). With no server running it shows the catalog bundled with Kova and turns installs
+off.
 
 ## Build and run
 
