@@ -321,7 +321,7 @@ def test_file_session_preview_skips_binary_and_oversized_files(tmp_path):
     root.mkdir()
     files = FileSession(root)
     binary = root / "binary.dat"
-    binary.write_bytes(b"header\\x00payload")
+    binary.write_bytes(b"header\x00payload")
     prepared = files.prepare("write_file", {"path": "binary.dat"})
     assert files.preview("write_file", {"path": "binary.dat", "content": "text"}, prepared) is None
 
