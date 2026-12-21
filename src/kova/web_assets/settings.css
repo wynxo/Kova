@@ -304,6 +304,9 @@ body.settings-open { overflow: hidden; }
   line-height: var(--type-leading-body);
   overflow-wrap: anywhere;
 }
+.providers-row-diagnostic[data-status="pending"] { color: var(--fg-muted); }
+.providers-row-diagnostic[data-status="success"] { color: var(--status-success); }
+.providers-row-diagnostic[data-status="error"] { color: var(--status-danger); }
 .providers-row-actions { display: flex; flex: none; gap: var(--space-2); }
 .providers-empty { display: grid; justify-items: start; gap: var(--space-2); }
 .providers-panel .btn { margin-left: 0; }
