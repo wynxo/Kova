@@ -75,7 +75,10 @@ const fetch = async (path, options = {}) => {
   else if (path === '/images/generate') {
     return await new Promise((resolve, reject) => {
       releaseGenerate = () => resolve({ok: true, status: 200, json: async () => generated});
-      failGenerate = () => reject(new Error('Image server unavailable.'));
+      failGenerate = () => resolve({
+        ok: false, status: 500,
+        json: async () => ({detail: 'Image server unavailable.'}),
+      });
     });
   } else throw new Error('Unexpected image workspace request: ' + path);
   return {ok: true, status: 200, json: async () => body};
