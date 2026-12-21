@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -88,7 +89,7 @@ def main() -> None:
                 # Verify that the prototype's composer accepts and displays input.
                 page.goto(f"{base_url}?variant=minimal&test=1", wait_until="networkidle")
                 page.locator("#prompt").fill("Check the interactive preview")
-                page.locator("#prompt").press("Enter")
+                page.locator("#composer").evaluate("(form) => form.requestSubmit()")
                 page.get_by_text("Check the interactive preview", exact=True).wait_for(timeout=3000)
                 if page.locator(".message.user-message").count() < 2:
                     raise RuntimeError("The composer interaction did not append a message.")
@@ -101,6 +102,27 @@ def main() -> None:
 
     contact_sheet = OUTPUT / "00-overview.png"
     make_contact_sheet(screenshots, contact_sheet)
+    # Include a self-contained, locally servable copy of the actual webpage.
+    # Preserve the same relative paths used by its CSS and font references.
+    bundle = OUTPUT / "web-preview"
+    for relative in (
+        PAGE,
+        "design/ui-explorations/styles.css",
+        "design/ui-explorations/preview.js",
+        "design/ui-explorations/tweaks.css",
+        "design/ui-explorations/README.md",
+    ):
+        destination = bundle / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, destination)
+
+    for relative in (
+        "src/kova/web_assets/tokens.css",
+        "src/kova/web_assets/fonts/Geologica-latin.woff2",
+    ):
+        destination = bundle / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, destination)
     manifest = {
         "page": PAGE,
         "capture": "Chromium",
