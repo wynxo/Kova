@@ -138,12 +138,9 @@ impl Api {
         response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())
     }
 
-    pub fn generate(&self, prompt: &str, size: Option<&str>) -> Result<Value, String> {
-        let mut body = serde_json::json!({"prompt": prompt});
-        if let Some(size) = size {
-            body["size"] = Value::from(size);
-        }
-        self.post("/images/generate", &body)
+    pub fn generate(&self, prompt: &str, size: Option<&str>, seed: Option<u32>, steps: Option<u32>,
+                    negative: Option<&str>) -> Result<Value, String> {
+        self.post("/images/generate", &image_generation_body(prompt, size, seed, steps, negative))
     }
 
     pub fn choose(&self, model: &str) -> Result<(), String> {
@@ -186,6 +183,16 @@ impl Api {
     }
 }
 
+fn image_generation_body(prompt: &str, size: Option<&str>, seed: Option<u32>, steps: Option<u32>,
+                          negative: Option<&str>) -> Value {
+    let mut body = serde_json::json!({"prompt": prompt});
+    if let Some(size) = size { body["size"] = Value::from(size); }
+    if let Some(seed) = seed { body["seed"] = Value::from(seed); }
+    if let Some(steps) = steps { body["steps"] = Value::from(steps); }
+    if let Some(negative) = negative { body["negative"] = Value::from(negative); }
+    body
+}
+
 /// Catalog names are already a safe slug; this only guards the path against anything else.
 fn encode(name: &str) -> String {
     name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect()
@@ -207,4 +214,18 @@ mod tests {
         assert_eq!(encode("../../token"), "....token");
         assert_eq!(encode("morning-briefing"), "morning-briefing");
     }
+    #[test]
+    fn image_generation_body_omits_blank_optional_fields() {
+        assert_eq!(image_generation_body("a fox", None, None, None, None),
+                   serde_json::json!({"prompt": "a fox"}));
+    }
+
+    #[test]
+    fn image_generation_body_preserves_zero_seed_and_generation_options() {
+        assert_eq!(image_generation_body("a fox", Some("768x1024"), Some(0), Some(24), Some("blurry")),
+                   serde_json::json!({"prompt": "a fox", "size": "768x1024", "seed": 0,
+                                      "steps": 24, "negative": "blurry"}));
+    }
+
+
 }

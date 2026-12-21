@@ -27,6 +27,20 @@ Kova asks before each picture, like any program it does not control, and shows i
 it's done. Pictures are PNGs in `Kova Files/Images`, each with a small `.json` beside it holding
 the prompt, size, seed and model.
 
+### Advanced settings in the native Images workspace
+
+The Images composer keeps its simple prompt-and-shape workflow by default. Expand **Advanced
+settings** to optionally provide:
+
+- **Seed:** a whole number from 0 to 2147483647. Leave blank for a random seed; zero is valid.
+- **Steps:** a whole number from 1 to 60. Leave blank to use the selected model's default.
+- **Negative prompt:** a description of details to avoid, up to 2000 characters. Leave blank to omit it.
+
+The main prompt is limited to 2000 characters as well. Invalid values are rejected before a
+generation request is sent. The server validates them again, so other clients cannot bypass the
+same limits. These engine-specific controls are shown only when the local image engine is active;
+a configured external image server may use different generation parameters.
+
 ## How the recommendation works
 
 The same rules as local chat models: memory is reserved for the operating system and the display,
