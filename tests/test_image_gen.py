@@ -74,6 +74,7 @@ def test_cpu_only_offers_only_the_small_models(tmp_path):
 # -- managed image-engine directory ----------------------------------------------
 
 
+@pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
 def test_image_engine_install_refuses_a_symlinked_directory_before_download(tmp_path, monkeypatch):
     cfg = load_config(tmp_path)
     image_gen.root(cfg).mkdir(parents=True)
