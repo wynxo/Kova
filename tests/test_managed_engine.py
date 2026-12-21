@@ -36,67 +36,6 @@ async def test_resume_uses_range_and_verifies_complete_file(tmp_path):
     assert events[-1]['completed'] == events[-1]['total'] == 8
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
-async def test_download_refuses_symlinked_partial_before_http(tmp_path):
-    from kova.engine_downloads import download
-    from kova.local_models import LocalModelError
-    target = tmp_path / 'demo.gguf'
-    outside = tmp_path / 'outside.bin'
-    outside.write_bytes(b'GGUF')
-    target.with_suffix('.gguf.part').symlink_to(outside)
-    calls = []
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda request: calls.append(request) or httpx.Response(200, content=b'demo'))) as client:
-        with pytest.raises(LocalModelError):
-            await collect(download(client, artifact(), target))
-
-    assert calls == []
-    assert outside.read_bytes() == b'GGUF'
-    assert not target.exists()
-
-
-@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
-async def test_download_does_not_accept_symlinked_cached_target(tmp_path):
-    from kova.engine_downloads import download, verified
-    from kova.local_models import LocalModelError
-    target = tmp_path / 'demo.gguf'
-    outside = tmp_path / 'outside.bin'
-    outside.write_bytes(b'GGUFdemo')
-    target.symlink_to(outside)
-    calls = []
-
-    assert not verified(target, artifact())
-    async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda request: calls.append(request) or httpx.Response(200, content=b'GGUFdemo'))) as client:
-        with pytest.raises(LocalModelError):
-            await collect(download(client, artifact(), target))
-
-    assert calls == []
-    assert outside.read_bytes() == b'GGUFdemo'
-    assert target.is_symlink()
-
-
-@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
-async def test_download_refuses_symlinked_target_parent(tmp_path):
-    from kova.engine_downloads import download
-    from kova.local_models import LocalModelError
-    outside = tmp_path / 'outside-dir'
-    outside.mkdir()
-    target_parent = tmp_path / 'managed-models'
-    target_parent.symlink_to(outside, target_is_directory=True)
-    target = target_parent / 'demo.gguf'
-    calls = []
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda request: calls.append(request) or httpx.Response(200, content=b'GGUFdemo'))) as client:
-        with pytest.raises(LocalModelError):
-            await collect(download(client, artifact(), target))
-
-    assert calls == []
-    assert list(outside.iterdir()) == []
-
-
 @pytest.mark.parametrize('mode', ['ignored-range', 'bad-range', 'truncated', 'hash', 'unreachable'])
 async def test_bad_download_never_promotes_partial_or_exposes_upstream(tmp_path, mode):
     from kova.engine_downloads import download
@@ -268,6 +207,11 @@ async def test_install_registers_only_ready_engine_and_restart_is_idempotent(run
     assert args[args.index('--ctx-size') + 1] == '4096'
     assert args[args.index('-ngl') + 1] == '999'
     assert provider.api_key not in ' '.join(args)
+    from kova import engine_downloads
+    record = engine._manifest(cfg.home)[provider.id]
+    assert record['engine_release'] == engine_downloads.RELEASE
+    assert record['engine_asset'] == engine_downloads.engine_artifact(cpu=False).name
+    assert record['engine_sha256'] == engine_downloads.engine_artifact(cpu=False).sha256
     manager = engine.manager(cfg)
     async with manager.use(cfg.active_model(), transport=transport):
         pass
@@ -340,6 +284,37 @@ async def test_insufficient_disk_fails_before_download_or_process(runtime):
     assert not processes
 
 
+def test_legacy_managed_manifest_reports_unknown_engine_release(tmp_path):
+    from kova import managed_engine as engine
+    from kova.config import ProviderEntry
+    cfg = config.load_config(tmp_path)
+    provider_id = engine.identifier('qwen3:4b', False)
+    cfg.providers.append(ProviderEntry(provider_id, 'Qwen3 4B', 'http://127.0.0.1:8080/v1', kind='local'))
+    engine._write_json(cfg.home / 'engine' / 'models.json', {
+        provider_id: {'model': 'qwen3:4b', 'cpu': False, 'context': 4096},
+    })
+
+    info = engine.runtime_info(cfg)
+
+    assert info['installed'] == [{
+        'provider': provider_id, 'release': None, 'asset': None, 'sha256': None,
+    }]
+    assert info['pinned_release'] == engine.downloads.RELEASE
+    assert info['input_modalities'] == ['text']
+
+
+def test_manifest_rejects_malformed_engine_release(tmp_path):
+    from kova import managed_engine as engine
+    provider_id = engine.identifier('qwen3:4b', False)
+    engine._write_json(tmp_path / 'engine' / 'models.json', {
+        provider_id: {'model': 'qwen3:4b', 'cpu': False, 'context': 4096,
+                       'engine_release': 'b12387', 'engine_asset': '../engine.zip',
+                       'engine_sha256': '0' * 64},
+    })
+    with pytest.raises(engine.LocalModelError, match='metadata is unreadable'):
+        engine._manifest(tmp_path)
+
+
 def test_local_idle_config_roundtrips(tmp_path):
     cfg = config.load_config(tmp_path)
     assert hasattr(cfg, 'local_idle_unload_minutes'), 'managed idle setting missing'
@@ -369,6 +344,10 @@ def test_missing_ollama_offers_managed_route_and_download_needs_explicit_choice(
         data = response.json()
         assert data['backend'] == 'managed' and data['models'] and not called
         assert 'Kova' in data['disk_note']
+        assert data['managed_engine']['pinned_release'] == engine.downloads.RELEASE
+        assert data['managed_engine']['input_modalities'] == ['text']
+        assert data['managed_engine']['output_modalities'] == ['text']
+        assert data['managed_engine']['unsupported_input_modalities'] == ['image', 'audio', 'video']
         assert client.post('/local-models/install', json={'model': 'qwen3:4b', 'backend': 'managed'}).status_code == 401
         response = client.post('/local-models/install', headers=headers, json={'model': 'qwen3:4b', 'backend': 'managed'})
         assert '"type": "done"' in response.text and called == ['qwen3:4b']
@@ -637,3 +616,148 @@ async def test_tight_fit_context_is_displayed_and_used(runtime):
     args = processes[-1].args
     assert cfg.active_model().context == 2048
     assert args[args.index('--ctx-size') + 1] == '2048'
+
+async def test_install_engine_reextracts_bundle_when_completion_marker_is_for_an_old_build(tmp_path, monkeypatch):
+    from kova import engine_downloads
+    artifact = engine_downloads.Artifact(
+        'https://downloads.test/llama.tar.gz', 'llama.tar.gz', 7,
+        __import__('hashlib').sha256(b'archive').hexdigest(),
+    )
+    destination = tmp_path / 'engine' / (artifact.name + '.d')
+    destination.mkdir(parents=True)
+    (destination / '.complete').write_text('0' * 64, encoding='ascii')
+    (destination / 'llama-server').write_text('old binary', encoding='utf-8')
+    extracted = []
+
+    async def download(client, pinned, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b'archive')
+        yield {'type': 'progress', 'completed': 7, 'total': 7}
+
+    def extract(archive, staging):
+        extracted.append(True)
+        (staging / 'llama-server').write_text('current binary', encoding='utf-8')
+
+    monkeypatch.setattr(engine_downloads, 'download', download)
+    monkeypatch.setattr(engine_downloads, '_extract', extract)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as client:
+        await collect(engine_downloads.install_engine(client, artifact, tmp_path))
+
+    assert extracted == [True]
+    assert (destination / '.complete').read_text(encoding='ascii') == artifact.sha256
+    assert (destination / 'llama-server').read_text(encoding='utf-8') == 'current binary'
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+def test_bundle_marker_refuses_symlinks_and_directory_symlinks(tmp_path):
+    from kova import engine_downloads
+
+    digest = hashlib.sha256(b'archive').hexdigest()
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    external_marker = outside / '.complete'
+    external_marker.write_text(digest, encoding='ascii')
+
+    linked_bundle = tmp_path / 'engine' / 'linked.d'
+    linked_bundle.parent.mkdir(parents=True)
+    linked_bundle.symlink_to(outside, target_is_directory=True)
+    assert not engine_downloads._bundle_matches(linked_bundle, digest)
+
+    real_bundle = tmp_path / 'engine' / 'real.d'
+    real_bundle.mkdir()
+    (real_bundle / '.complete').symlink_to(external_marker)
+    assert not engine_downloads._bundle_matches(real_bundle, digest)
+
+
+async def test_install_engine_reuses_bundle_only_when_completion_marker_matches(tmp_path, monkeypatch):
+    from kova import engine_downloads
+    import hashlib
+    digest = hashlib.sha256(b'archive').hexdigest()
+    artifact = engine_downloads.Artifact('https://downloads.test/llama.tar.gz', 'llama.tar.gz', 7, digest)
+    destination = tmp_path / 'engine' / (artifact.name + '.d')
+    destination.mkdir(parents=True)
+    (destination / '.complete').write_text(digest, encoding='ascii')
+    (destination / 'llama-server').write_text('verified binary', encoding='utf-8')
+
+    async def download(client, pinned, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b'archive')
+        yield {'type': 'progress', 'completed': 7, 'total': 7}
+
+    def unexpected_extract(*args):
+        raise AssertionError('a bundle with a matching completion digest should be reused')
+
+    monkeypatch.setattr(engine_downloads, 'download', download)
+    monkeypatch.setattr(engine_downloads, '_extract', unexpected_extract)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as client:
+        await collect(engine_downloads.install_engine(client, artifact, tmp_path))
+
+    assert (destination / 'llama-server').read_text(encoding='utf-8') == 'verified binary'
+
+
+
+
+# Preserve the downloader symlink regression tests from the main branch.
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+async def test_download_refuses_symlinked_partial_before_http(tmp_path):
+    from kova.engine_downloads import download
+    from kova.local_models import LocalModelError
+    target = tmp_path / 'demo.gguf'
+    outside = tmp_path / 'outside.bin'
+    outside.write_bytes(b'GGUF')
+    target.with_suffix('.gguf.part').symlink_to(outside)
+    calls = []
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: calls.append(request) or httpx.Response(200, content=b'demo'))) as client:
+        with pytest.raises(LocalModelError):
+            await collect(download(client, artifact(), target))
+
+    assert calls == []
+    assert outside.read_bytes() == b'GGUF'
+    assert not target.exists()
+
+
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+async def test_download_does_not_accept_symlinked_cached_target(tmp_path):
+    from kova.engine_downloads import download, verified
+    from kova.local_models import LocalModelError
+    target = tmp_path / 'demo.gguf'
+    outside = tmp_path / 'outside.bin'
+    outside.write_bytes(b'GGUFdemo')
+    target.symlink_to(outside)
+    calls = []
+
+    assert not verified(target, artifact())
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: calls.append(request) or httpx.Response(200, content=b'GGUFdemo'))) as client:
+        with pytest.raises(LocalModelError):
+            await collect(download(client, artifact(), target))
+
+    assert calls == []
+    assert outside.read_bytes() == b'GGUFdemo'
+    assert target.is_symlink()
+
+
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='symlink creation may require elevated Windows privileges')
+async def test_download_refuses_symlinked_target_parent(tmp_path):
+    from kova.engine_downloads import download
+    from kova.local_models import LocalModelError
+    outside = tmp_path / 'outside-dir'
+    outside.mkdir()
+    target_parent = tmp_path / 'managed-models'
+    target_parent.symlink_to(outside, target_is_directory=True)
+    target = target_parent / 'demo.gguf'
+    calls = []
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: calls.append(request) or httpx.Response(200, content=b'GGUFdemo'))) as client:
+        with pytest.raises(LocalModelError):
+            await collect(download(client, artifact(), target))
+
+    assert calls == []
+    assert list(outside.iterdir()) == []

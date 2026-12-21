@@ -408,11 +408,6 @@ against a small schema, and never starts the server. `config show` redacts
 provider keys, custom headers and OAuth data; [CONFIG.md](CONFIG.md) documents
 every field.
 
-`screenshot` (`kova screenshot`) captures the live authenticated Chat or Images workspace to
-private PNG files using a one-use browser ticket and a fresh Chromium context.
-Use `--view chat`, `--view images` or `--view all`; Playwright and Chromium are
-installed through the optional `visual` dependency group.
-
 `kova model use` is the one place that switches the active provider and model.
 With a name it resolves a saved entry, `provider/model` or a model id; with no
 argument it opens the picker in `src/kova/model_picker.py`, which the terminal
@@ -1483,7 +1478,18 @@ It keeps resumable `.part` files, validates Range responses, restarts safely
 when Range is ignored, and promotes only verified downloads. Verified archives
 are extracted into a staging directory with traversal/link/expansion checks;
 the executable and its shared libraries are published together under
-`KOVA_HOME/engine/`. Weights live under `KOVA_HOME/models/`.
+`KOVA_HOME/engine/`. Weights live under `KOVA_HOME/models/`. A bundle is reused
+only when its regular `.complete` marker matches the exact pinned archive digest;
+a stale marker is re-extracted before the managed process can start.
+
+Each managed-model manifest entry records the exact `llama.cpp` release,
+platform/backend asset name and SHA-256 used for a successful install. Older
+entries without these fields remain usable but are reported with an unknown
+installed version. The `/local-models` metadata reports the current pinned
+download release separately from per-install provenance. The curated managed
+catalog is text-only GGUF (Q4_K_M); it ships no multimodal projector, audio
+encoder or video-capable model assets, so image, audio and video input are not
+advertised for these managed models.
 
 `managed_engine.py` owns one engine per home, guarded by both an async lock and
 a cross-process file lock. It binds llama-server to a free loopback port,
