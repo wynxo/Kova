@@ -129,12 +129,45 @@ def test_default_url_falls_back_to_bundled_without_network(monkeypatch):
     assert loaded.bundled and "offline" in loaded.warning
 
 
-def test_search_matches_names_descriptions_and_tags():
+def test_search_matches_names_descriptions_tags_and_capabilities():
     loaded = catalog.load("bundled")
     assert [item.name for item in loaded.search("clip")] == ["clipboard"]
     assert {item.name for item in loaded.search("", "skill")} == {"explain-error", "weekly-review"}
     assert loaded.search("first-party productivity")
     assert loaded.search("no such words anywhere") == []
+
+
+def test_optional_marketplace_metadata_is_backward_compatible_and_searchable():
+    raw = entry(
+        capabilities=["image generation", "slash command /imagine"],
+        dependencies=["ComfyUI is optional"],
+        network=["Configured image server"],
+        license="MIT",
+        repository="https://github.com/example/plugin",
+        min_kova="0.1.0",
+        max_kova="2.0.0",
+        data_handling="Prompts go to the configured image backend.",
+        changelog="First marketplace release.",
+    )
+    loaded = catalog.parse_index({"schema": 1, "extensions": [raw]}, INDEX_URL)
+    [item] = loaded.entries
+    assert item.capabilities == ["image generation", "slash command /imagine"]
+    assert item.dependencies == ["ComfyUI is optional"]
+    assert item.network == ["Configured image server"]
+    assert item.license == "MIT"
+    assert item.repository == "https://github.com/example/plugin"
+    assert (item.min_kova, item.max_kova) == ("0.1.0", "2.0.0")
+    assert item.data_handling == "Prompts go to the configured image backend."
+    assert item.changelog == "First marketplace release."
+    assert loaded.search("image generation")
+
+
+def test_legacy_catalog_entries_default_optional_metadata_to_empty():
+    loaded = catalog.parse_index({"schema": 1, "extensions": [entry()]}, INDEX_URL)
+    [item] = loaded.entries
+    assert item.capabilities == item.dependencies == item.network == []
+    assert not any((item.license, item.repository, item.min_kova, item.max_kova,
+                    item.data_handling, item.changelog))
 
 
 # -- parsing ----------------------------------------------------------------------
@@ -147,6 +180,10 @@ def test_search_matches_names_descriptions_and_tags():
     ({"source": {"url": "x.tar.gz", "sha256": "abc"}}, "sha256"),
     ({"source": {"sha256": "0" * 64}}, "url"),
     ({"tags": "demo"}, "tags"),
+    ({"capabilities": "image generation"}, "capabilities"),
+    ({"network": ["valid", 2]}, "network"),
+    ({"license": 2}, "license"),
+    ({"min_kova": "not a version!"}, "min_kova"),
     ({"status": "beta"}, "status"),
 ])
 def test_invalid_entries_are_skipped_with_a_reason(bad, reason):
