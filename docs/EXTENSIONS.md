@@ -111,6 +111,12 @@ offline:
 
 ## Index format
 
+Schema 1 accepts optional marketplace detail fields while remaining compatible with older
+indexes. Entries may declare `capabilities`, `dependencies`, `network` destinations,
+`license`, `repository`, `min_kova` / `max_kova`, `data_handling` and `changelog`.
+Missing fields remain empty; invalid types cause that entry to be skipped rather than
+silently misrepresenting its permissions or compatibility.
+
 ```json
 {
   "schema": 1,
