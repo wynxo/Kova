@@ -49,6 +49,7 @@ from kova.tui.keymap import DEFAULT_KEYS, Keymap
 from kova import theme as kova_theme
 from kova.tui.style import active_theme, colour
 from kova.ui import _run_chat
+from kova.screenshot_cli import screenshot_app
 
 
 class _CliConsole(Console):
@@ -200,6 +201,8 @@ app = typer.Typer(
     no_args_is_help=False,
     cls=_KovaGroup,
 )
+
+app.add_typer(screenshot_app, name="screenshot", invoke_without_command=True, no_args_is_help=False)
 
 
 @app.command("app", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
