@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
@@ -65,6 +66,104 @@ class ThinkSplitter:
         return result
 
 
+def _sse_line_ending_size(data: bytearray, index: int, *, final: bool = False) -> int | None:
+    """Return one SSE line ending's raw size; None means a trailing CR needs another chunk."""
+    if data[index] == 10:  # LF
+        return 1
+    if data[index] != 13:  # not a line ending
+        return 0
+    if index + 1 == len(data):
+        return 1 if final else None
+    return 2 if data[index + 1] == 10 else 1  # CRLF or bare CR
+
+
+def _find_sse_frame_delimiter(data: bytearray, *, final: bool = False) -> tuple[int, int] | None:
+    """Find a blank line made from any two valid SSE line endings."""
+    index = 0
+    while index < len(data):
+        first_size = _sse_line_ending_size(data, index, final=final)
+        if first_size is None:
+            return None
+        if first_size == 0:
+            index += 1
+            continue
+        second_index = index + first_size
+        if second_index >= len(data):
+            return None
+        second_size = _sse_line_ending_size(data, second_index, final=final)
+        if second_size is None:
+            return None
+        if second_size:
+            return index, first_size + second_size
+        index = second_index
+    return None
+
+
+def _sse_frame_data(frame: bytes) -> str | None:
+    """Extract the data fields from one complete raw SSE frame."""
+    # The event-stream format permits a UTF-8 BOM at the start of the stream.
+    if frame.startswith(b'\xef\xbb\xbf'):
+        frame = frame[3:]
+    lines = frame.replace(b'\r\n', b'\n').replace(b'\r', b'\n').split(b'\n')
+    values: list[bytes] = []
+    for line in lines:
+        if not line.startswith(b'data:'):
+            continue
+        value = line[5:]
+        if value.startswith(b' '):
+            value = value[1:]
+        values.append(value)
+    if not values:
+        return None
+    return b'\n'.join(values).decode('utf-8', errors='replace')
+
+
+async def _iter_raw_sse_data(response: httpx.Response, cursor: list[int]) -> AsyncIterator[str]:
+    """Yield complete SSE data frames and advance a raw-byte replay cursor.
+
+    LF, CRLF and CR are all valid SSE line endings. A CR at the end of a
+    network chunk is held until the next chunk clarifies whether it is CRLF.
+    """
+    pending = bytearray()
+    async for chunk in response.aiter_raw():
+        if not chunk:
+            continue
+        pending.extend(chunk)
+        while True:
+            delimiter = _find_sse_frame_delimiter(pending)
+            if delimiter is None:
+                break
+            index, delimiter_size = delimiter
+            consumed = index + delimiter_size
+            frame = bytes(pending[:index])
+            del pending[:consumed]
+            cursor[0] += consumed
+            data = _sse_frame_data(frame)
+            if data is not None:
+                yield data
+
+    # At EOF a final CR is unambiguously a bare-CR line ending.
+    while True:
+        delimiter = _find_sse_frame_delimiter(pending, final=True)
+        if delimiter is None:
+            break
+        index, delimiter_size = delimiter
+        consumed = index + delimiter_size
+        frame = bytes(pending[:index])
+        del pending[:consumed]
+        cursor[0] += consumed
+        data = _sse_frame_data(frame)
+        if data is not None:
+            yield data
+
+
+async def _iter_line_sse_data(response: httpx.Response) -> AsyncIterator[str]:
+    """Legacy line-based SSE reader for providers without managed replay."""
+    async for line in response.aiter_lines():
+        if line.startswith('data:'):
+            yield line[5:].strip()
+
+
 class ModelClient:
     """Send messages and stream model events."""
 
@@ -114,11 +213,13 @@ class ModelClient:
 
     async def _managed_stream(self, messages: list[dict], tools: list[dict] | None) -> AsyncIterator[ModelEvent]:
         if self.config is not None and (self.entry.provider or '').startswith('managed-'):
-            from kova.managed_engine import manager
+            from kova import managed_engine
             from kova.local_models import LocalModelError
             try:
-                async with manager(self.config).use(self.entry, transport=self.transport):
-                    async for event in self._stream(messages, tools):
+                async with managed_engine.manager(self.config).use(self.entry, transport=self.transport):
+                    resumable = await managed_engine.resumable_streaming_supported(
+                        self.config, self.entry, transport=self.transport)
+                    async for event in self._stream(messages, tools, resumable=resumable):
                         yield event
             except LocalModelError as exc:
                 raise ModelError(str(exc)) from None
@@ -126,7 +227,110 @@ class ModelClient:
             async for event in self._stream(messages, tools):
                 yield event
 
-    async def _stream(self, messages: list[dict], tools: list[dict] | None = None) -> AsyncIterator[ModelEvent]:
+    async def _resumable_sse_data(self, client: httpx.AsyncClient, response: httpx.Response,
+                                  conversation_id: str, headers: dict[str, str],
+                                  cursor: list[int], done_marker) -> AsyncIterator[str]:
+        """Resume one managed generation with GET only; never submit the prompt twice."""
+        async def read(source: httpx.Response):
+            async for data in _iter_raw_sse_data(source, cursor):
+                yield data
+                if done_marker():
+                    return
+
+        try:
+            async for data in read(response):
+                yield data
+                if done_marker():
+                    return
+        except httpx.RequestError:
+            # The POST may already be running. Lookup its caller-generated ID;
+            # never retry POST because that could create a second generation.
+            pass
+
+        attempts = 0
+        while not done_marker():
+            if attempts >= 8:
+                raise ModelError(
+                    "The managed model stream could not reconnect after repeated disconnects. "
+                    "Kova did not submit the generation again."
+                )
+            try:
+                lookup = await client.post(
+                    self._url("streams/lookup"),
+                    json={"conversation_ids": [conversation_id]},
+                    headers=headers,
+                )
+            except httpx.RequestError:
+                attempts += 1
+                await asyncio.sleep(min(0.2 * (2 ** min(attempts, 4)), 2.0))
+                continue
+            if lookup.status_code != 200:
+                raise ModelError(
+                    f"The managed model replay lookup failed (HTTP {lookup.status_code}). "
+                    "Kova did not submit the generation again."
+                )
+            try:
+                sessions = lookup.json()
+            except ValueError:
+                raise ModelError("The managed model returned an invalid replay lookup response.") from None
+            if not isinstance(sessions, list):
+                raise ModelError("The managed model returned an invalid replay lookup response.")
+            session = next(
+                (item for item in sessions
+                 if isinstance(item, dict) and item.get("conversation_id") == conversation_id),
+                None,
+            )
+            if session is None:
+                raise ModelError(
+                    "The managed generation could not be found for resume. "
+                    "Kova did not submit the generation again."
+                )
+            total_bytes = session.get("total_bytes")
+            is_done = session.get("is_done")
+            if type(total_bytes) is not int or total_bytes < 0 or type(is_done) is not bool:
+                raise ModelError("The managed model returned invalid replay-session metadata.")
+            if cursor[0] > total_bytes:
+                raise ModelError("The managed model replay cursor is ahead of its retained stream.")
+            if is_done and cursor[0] == total_bytes:
+                return
+
+            try:
+                async with client.stream(
+                    "GET",
+                    self._url("stream"),
+                    params={"conv_id": conversation_id, "from": str(cursor[0])},
+                    headers=headers,
+                ) as replay:
+                    if replay.status_code == 400:
+                        await replay.aread()
+                        raise ModelError(
+                            "The managed model replay buffer no longer contains the missing bytes. "
+                            "The response was interrupted; Kova did not repeat the request."
+                        )
+                    if replay.status_code == 404:
+                        raise ModelError(
+                            "The managed model replay session expired or was lost. "
+                            "Kova did not repeat the request."
+                        )
+                    if replay.status_code >= 400:
+                        await replay.aread()
+                        raise ModelError(
+                            f"The managed model replay request failed (HTTP {replay.status_code})."
+                        )
+                    async for data in read(replay):
+                        yield data
+                        if done_marker():
+                            return
+            except httpx.RequestError:
+                # The producer remains alive; recheck ownership and reattach
+                # from the last fully parsed frame boundary.
+                pass
+            attempts += 1
+            if not done_marker():
+                await asyncio.sleep(min(0.2 * (2 ** min(attempts, 4)), 2.0))
+
+    async def _stream(self, messages: list[dict], tools: list[dict] | None = None, *,
+                      resumable: bool = False) -> AsyncIterator[ModelEvent]:
         from kova.providers import ProviderError
         from kova.reasoning_effort import payload_fields
         if self._approved_url is not None and self.entry.base_url != self._approved_url:
@@ -188,86 +392,128 @@ class ModelClient:
         received_text = False
         complete = False
         error = f"Can't reach model '{self.entry.name}' at {self.entry.base_url}"
+        conversation_id = secrets.token_urlsafe(32) if resumable else None
+        stream_headers = dict(headers)
+        if conversation_id is not None:
+            # The pinned replay buffer stores raw body bytes; identity encoding
+            # keeps the client cursor in the same byte coordinate system.
+            stream_headers["X-Conversation-Id"] = conversation_id
+            stream_headers["Accept-Encoding"] = "identity"
+        cursor = [0]
+        done_marker = False
         try:
-            async with egress.AsyncClient(transport=self.transport, timeout=self.timeout, headers=headers, trust_env=False) as client:
-                async with client.stream("POST", self._url("chat/completions"), json=payload) as response:
-                    if response.status_code >= 400:
-                        await response.aread()
-                        # Retry only an explicit capability rejection, before any output.
-                        body = response.text.lower()
-                        # An older server that rejects the usage option still chats.
-                        if self.include_usage and response.status_code in (400, 422) and 'stream_options' in body:
-                            self.include_usage = False
-                            self._rejects_usage_option.add((self.entry.base_url, self.entry.model))
-                            async for event in self.stream(request_messages, tools):
-                                yield event
-                            return
-                        if tools and response.status_code in (400, 422) and 'tool' in body and any(
-                            word in body for word in ('not supported', 'unsupported', 'does not support')
-                        ):
-                            raise ModelError(
-                                "This model endpoint does not support tool calling. "
-                                "Choose a tool-capable model/provider; Kova did not retry without tools."
+            async with egress.AsyncClient(transport=self.transport, timeout=self.timeout,
+                                          headers=headers, trust_env=False) as client:
+                try:
+                    async with client.stream(
+                        "POST", self._url("chat/completions"), json=payload,
+                        headers=stream_headers if conversation_id is not None else None,
+                    ) as response:
+                        if response.status_code >= 400:
+                            await response.aread()
+                            # Retry only an explicit capability rejection, before any output.
+                            body = response.text.lower()
+                            # An older server that rejects the usage option still chats.
+                            if self.include_usage and response.status_code in (400, 422) and 'stream_options' in body:
+                                self.include_usage = False
+                                self._rejects_usage_option.add((self.entry.base_url, self.entry.model))
+                                async for event in self.stream(request_messages, tools):
+                                    yield event
+                                return
+                            if tools and response.status_code in (400, 422) and 'tool' in body and any(
+                                word in body for word in ('not supported', 'unsupported', 'does not support')
+                            ):
+                                raise ModelError(
+                                    "This model endpoint does not support tool calling. "
+                                    "Choose a tool-capable model/provider; Kova did not retry without tools."
+                                )
+                            hint = {
+                                401: 'Check your API key or sign in again with kova setup.',
+                                403: 'Check provider access or sign in again with kova setup.',
+                                404: 'Check the base URL and model with kova setup.',
+                                429: 'Check provider usage limits, then retry.',
+                            }.get(response.status_code, 'Run kova doctor, then retry.')
+                            raise ModelError(f"Provider request failed: HTTP {response.status_code}. {hint}")
+                        if conversation_id is not None:
+                            data_stream = self._resumable_sse_data(
+                                client, response, conversation_id, stream_headers, cursor,
+                                lambda: done_marker,
                             )
-                        hint = {
-                            401: 'Check your API key or sign in again with kova setup.',
-                            403: 'Check provider access or sign in again with kova setup.',
-                            404: 'Check the base URL and model with kova setup.',
-                            429: 'Check provider usage limits, then retry.',
-                        }.get(response.status_code, 'Run kova doctor, then retry.')
-                        raise ModelError(f"Provider request failed: HTTP {response.status_code}. {hint}")
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        data = line[5:].strip()
-                        if data == "[DONE]":
-                            complete = True
-                            break
-                        if not data:
-                            continue
+                        else:
+                            data_stream = _iter_line_sse_data(response)
                         try:
-                            frame = json.loads(data)
-                            if isinstance(frame, dict) and frame.get('error'):
-                                raise ModelError('Provider could not complete the response. Check access and usage limits, then retry.')
-                            # The usage frame comes last, often with no choices at all.
-                            usage = normalize_usage(frame.get("usage")) or usage
-                            choices = frame.get("choices") or []
-                        except (json.JSONDecodeError, AttributeError):
-                            continue  # skip a garbled stream line instead of killing the turn
-                        if not choices:
-                            continue
-                        if not isinstance(choices, list) or not isinstance(choices[0], dict):
-                            raise ModelError('Provider returned an invalid stream. Run kova doctor, then retry.')
-                        finish_reason = choices[0].get("finish_reason")
-                        if finish_reason == "length":
-                            raise ModelError("Provider stopped the response at its output-token limit. Increase the output limit or continue the response.")
-                        if finish_reason == "content_filter":
-                            raise ModelError("Provider blocked the response with its content filter. Rephrase the request and retry.")
-                        if finish_reason:
-                            complete = True
-                        delta = choices[0].get("delta") or {}
-                        if not isinstance(delta, dict) or not isinstance(delta.get('content', ''), (str, type(None))):
-                            raise ModelError('Provider returned an invalid stream. Run kova doctor, then retry.')
-                        reasoning = delta.get("reasoning_content") or delta.get("reasoning")
-                        if reasoning:
-                            received_text = received_text or bool(str(reasoning).strip())
-                            yield ModelEvent("reasoning", reasoning)
-                        if delta.get("content"):
-                            received_text = received_text or bool(delta["content"].strip())
-                            for kind, value in splitter.feed(delta["content"]):
-                                yield ModelEvent(kind, value)
-                        for part in delta.get("tool_calls") or []:
-                            index = part["index"]
-                            call = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
-                            call["id"] += part.get("id") or ""
-                            # Opaque tool protocol extensions (e.g. signed reasoning) must
-                            # survive history without provider logic in the agent loop.
-                            if isinstance(part.get('extra_content'), dict):
-                                call.setdefault('extra_fields', {})['extra_content'] = part['extra_content']
-                            function = part.get("function") or {}
-                            call["name"] += function.get("name") or ""
-                            call["arguments"] += function.get("arguments") or ""
-                            yield ModelEvent("tool_call_delta", tool_call={"index": index, **call})
+                            async for data in data_stream:
+                                if data == "[DONE]":
+                                    complete = True
+                                    done_marker = True
+                                    break
+                                if not data:
+                                    continue
+                                try:
+                                    frame = json.loads(data)
+                                    if isinstance(frame, dict) and frame.get('error'):
+                                        raise ModelError('Provider could not complete the response. Check access and usage limits, then retry.')
+                                    # The usage frame comes last, often with no choices at all.
+                                    usage = normalize_usage(frame.get("usage")) or usage
+                                    choices = frame.get("choices") or []
+                                except (json.JSONDecodeError, AttributeError):
+                                    continue
+                                if not choices:
+                                    continue
+                                if not isinstance(choices, list) or not isinstance(choices[0], dict):
+                                    raise ModelError('Provider returned an invalid stream. Run kova doctor, then retry.')
+                                finish_reason = choices[0].get("finish_reason")
+                                if finish_reason == "length":
+                                    raise ModelError("Provider stopped the response at its output-token limit. Increase the output limit or continue the response.")
+                                if finish_reason == "content_filter":
+                                    raise ModelError("Provider blocked the response with its content filter. Rephrase the request and retry.")
+                                if finish_reason:
+                                    complete = True
+                                delta = choices[0].get("delta") or {}
+                                if not isinstance(delta, dict) or not isinstance(delta.get('content', ''), (str, type(None))):
+                                    raise ModelError('Provider returned an invalid stream. Run kova doctor, then retry.')
+                                reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                                if reasoning:
+                                    received_text = received_text or bool(str(reasoning).strip())
+                                    yield ModelEvent("reasoning", reasoning)
+                                if delta.get("content"):
+                                    received_text = received_text or bool(delta["content"].strip())
+                                    for kind, value in splitter.feed(delta["content"]):
+                                        yield ModelEvent(kind, value)
+                                for part in delta.get("tool_calls") or []:
+                                    index = part["index"]
+                                    call = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
+                                    call["id"] += part.get("id") or ""
+                                    # Opaque tool protocol extensions (e.g. signed reasoning) must
+                                    # survive history without provider logic in the agent loop.
+                                    if isinstance(part.get('extra_content'), dict):
+                                        call.setdefault('extra_fields', {})['extra_content'] = part['extra_content']
+                                    function = part.get("function") or {}
+                                    call["name"] += function.get("name") or ""
+                                    call["arguments"] += function.get("arguments") or ""
+                                    yield ModelEvent("tool_call_delta", tool_call={"index": index, **call})
+                        finally:
+                            if conversation_id is not None:
+                                await data_stream.aclose()
+                finally:
+                    if conversation_id is not None and not done_marker:
+                        # Release the replay buffer whenever its explicit terminal marker
+                        # was not received. A terminal finish_reason can still make a
+                        # compatible response complete without sending [DONE].
+                        # DELETE releases buffered bytes; it does not guarantee task abort.
+                        try:
+                            await asyncio.wait_for(
+                                client.delete(
+                                    self._url("stream"),
+                                    params={"conv_id": conversation_id},
+                                    headers=headers,
+                                ),
+                                timeout=2.0,
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except (httpx.HTTPError, asyncio.TimeoutError):
+                            pass
         except httpx.TimeoutException:
             raise ModelError('Model response timed out. Check the model server, then retry or select a smaller model with kova setup.') from None
         except httpx.RequestError as exc:
