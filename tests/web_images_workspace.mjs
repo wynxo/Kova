@@ -38,6 +38,7 @@ class Element {
 }
 
 const calls = [];
+let releaseGenerate = null;
 const status = {
   engine: {ready: true, source: 'server', help: null},
   active: null,
@@ -70,8 +71,11 @@ const fetch = async (path, options = {}) => {
   let body;
   if (path === '/images') body = status;
   else if (path === '/images/gallery') body = [];
-  else if (path === '/images/generate') body = generated;
-  else throw new Error('Unexpected image workspace request: ' + path);
+  else if (path === '/images/generate') {
+    return await new Promise(resolve => {
+      releaseGenerate = () => resolve({ok: true, status: 200, json: async () => generated});
+    });
+  } else throw new Error('Unexpected image workspace request: ' + path);
   return {ok: true, status: 200, json: async () => body};
 };
 
@@ -98,15 +102,25 @@ assert.equal(calls.filter(call => call.path === '/images').length, 1, 'initial l
 const prompt = find(panel.node, item => item.tagName === 'textarea');
 const generate = find(panel.node, item => item.tagName === 'button' && item.textContent === 'Generate');
 const notice = find(panel.node, item => item.className.startsWith('images-workspace-notice'));
-assert.ok(prompt && generate && notice, 'the prompt, Generate button, and notice are present');
+const progress = find(panel.node, item => item.className === 'images-progress');
+const progressTrack = find(panel.node, item => item.className === 'images-progress-track');
+assert.ok(prompt && generate && notice && progress && progressTrack,
+  'the prompt, Generate button, notice, and progress controls are present');
 prompt.value = 'A green forest clearing';
 for (const callback of prompt.listeners.input || []) callback();
 assert.equal(generate.disabled, false, 'a ready configured image server can generate without a local model');
 
 generate.click();
 await flush();
-await flush();
+assert.equal(progress.hidden, false, 'generation shows its status region');
+assert.equal(progress.attrs['aria-busy'], 'true', 'the status region announces active work');
+assert.equal(progressTrack.hidden, true, 'generation does not claim an unsupported percentage');
 assert.ok(calls.some(call => call.path === '/images/generate' && call.method === 'POST'));
+releaseGenerate();
+await flush();
+await flush();
+assert.equal(progress.attrs['aria-busy'], 'false', 'the status region clears its busy state');
+assert.equal(progressTrack.hidden, false, 'the determinate track is restored after generation');
 assert.equal(calls.filter(call => call.path === '/images').length, 2,
   'generation completion refreshes backend status');
 assert.equal(generate.disabled, false, 'the Generate button is re-enabled after completion');
