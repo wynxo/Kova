@@ -31,6 +31,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -686,6 +687,28 @@ def image_path(cfg: Config, name: str) -> Path | None:
     return path
 
 
+def _read_gallery_metadata(path: Path) -> dict:
+    """Read a regular sidecar without following symlinks or racing a replacement."""
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode):
+            return {}
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+            opened = os.fstat(handle.fileno())
+            if (not stat.S_ISREG(opened.st_mode)
+                    or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)):
+                return {}
+            loaded = json.load(handle)
+        if not isinstance(loaded, dict):
+            return {}
+        return {key: loaded.get(key) for key in
+                ("prompt", "negative", "model", "width", "height", "seed", "steps", "seconds", "created")}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def gallery(cfg: Config, *, limit: int = 200) -> list[dict]:
     folder = output_dir(cfg)
     if not folder.is_dir():
@@ -694,14 +717,7 @@ def gallery(cfg: Config, *, limit: int = 200) -> list[dict]:
     for path in sorted(folder.glob("*.png"), key=lambda item: item.name, reverse=True)[:limit]:
         if not _NAME.match(path.name) or path.is_symlink():
             continue
-        meta: dict = {}
-        try:
-            loaded = json.loads((folder / (path.name[:-4] + ".json")).read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                meta = {key: loaded.get(key) for key in
-                        ("prompt", "negative", "model", "width", "height", "seed", "steps", "seconds", "created")}
-        except (OSError, ValueError):
-            pass
+        meta = _read_gallery_metadata(folder / (path.name[:-4] + ".json"))
         rows.append({"name": path.name, **meta})
     return rows
 
