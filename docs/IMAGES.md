@@ -32,7 +32,8 @@ settings** to optionally provide:
 
 The main prompt is limited to 2000 characters as well. Invalid values are rejected before a
 generation request is sent. The server validates them again, so other clients cannot bypass the
-same limits.
+same limits. These engine-specific controls are shown only when the local image engine is active;
+a configured external image server may use different generation parameters.
 
 ## How the recommendation works
 
