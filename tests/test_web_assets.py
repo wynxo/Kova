@@ -322,6 +322,8 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     css = (ASSETS / "images-workspace.css").read_text(encoding="utf-8")
 
     assert 'id="open-images-workspace"' in html
+    assert "Image generation" in (ASSETS / "settings.js").read_text(encoding="utf-8")
+    assert "title:'Open Images'" in APP_JS.read_text(encoding="utf-8")
     assert html.index("panes.js") < html.index("images-workspace.js") < html.index("app.js")
     assert "/app/assets/images-workspace.js" in worker
     assert "/app/assets/images-workspace.css" in worker
