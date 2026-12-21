@@ -540,3 +540,57 @@ def test_connected_provider_models_are_listed_cached_and_addable(tmp_path, monke
         # Changing the connection's models drops its cached catalog.
         client.get('/providers/mine/models', headers=headers)
         assert calls == ['mine'] * 6
+
+
+def test_provider_diagnostics_probes_only_the_saved_connection_and_hides_secrets(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from kova import providers
+    from kova.server import create_app
+
+    calls = []
+
+    def list_models(provider, **kwargs):
+        calls.append((provider.id, provider.base_url))
+        return ['model-a', 'model-b']
+
+    monkeypatch.setattr(providers, 'list_models', list_models)
+    cfg = config.load_config(tmp_path)
+    provider = providers.make_provider('custom', identifier='selected', name='Selected',
+                                       base_url='https://provider.example/v1', api_key='private-key')
+    providers.install_provider(cfg, provider, ['model-a'])
+    headers = {'Authorization': 'Bearer ' + config.ensure_token(tmp_path)}
+
+    with TestClient(create_app(cfg)) as client:
+        assert client.post('/providers/selected/diagnostics').status_code == 401
+        response = client.post('/providers/selected/diagnostics', headers=headers)
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data['ok'] is True and data['model_count'] == 2
+        assert isinstance(data['latency_ms'], int) and data['latency_ms'] >= 0
+        assert data['capabilities'] == sorted(providers.capabilities(provider))
+        assert calls == [('selected', 'https://provider.example/v1')]
+        assert 'private-key' not in response.text
+        assert 'provider.example' not in response.text
+
+
+def test_provider_diagnostics_returns_safe_provider_errors(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from kova import providers
+    from kova.server import create_app
+
+    def fail(provider, **kwargs):
+        raise providers.ProviderError('Authentication failed. Check this provider key.')
+
+    monkeypatch.setattr(providers, 'list_models', fail)
+    cfg = config.load_config(tmp_path)
+    provider = providers.make_provider('custom', identifier='offline', name='Offline',
+                                       base_url='https://provider.example/v1', api_key='secret')
+    providers.install_provider(cfg, provider, ['model-a'])
+    headers = {'Authorization': 'Bearer ' + config.ensure_token(tmp_path)}
+
+    with TestClient(create_app(cfg)) as client:
+        response = client.post('/providers/offline/diagnostics', headers=headers)
+        assert response.status_code == 400
+        assert response.json()['detail'] == 'Authentication failed. Check this provider key.'
+        assert 'secret' not in response.text
+
