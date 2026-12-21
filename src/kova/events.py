@@ -1,10 +1,13 @@
-"""A tiny fan-out event bus shared across the server's background tasks."""
+"""A bounded, replayable fan-out event bus for server background tasks."""
 
 from __future__ import annotations
 
 import asyncio
 import threading
+from collections import deque
+from dataclasses import dataclass
 from typing import TypedDict
+from uuid import uuid4
 
 
 class ToolCallDelta(TypedDict):
@@ -21,44 +24,127 @@ class ToolCallDelta(TypedDict):
     arguments: str
 
 
+@dataclass(frozen=True)
+class EventEnvelope:
+    """One event and its server-lifetime-unique SSE cursor."""
+
+    event_id: str
+    sequence: int
+    event: dict
+
+
+@dataclass(frozen=True)
+class EventSubscription:
+    """A subscriber queue and the cursor from which its connection should start."""
+
+    queue: asyncio.Queue[EventEnvelope | None]
+    initial_event_id: str
+    replay_gap: str | None = None
+
 
 class EventBus:
-    """Deliver events without letting slow subscribers accumulate unbounded backlog."""
+    """Fan out events with bounded queues and a bounded reconnect replay window.
+
+    Event IDs include a random server-instance prefix so a cursor from before a
+    restart cannot be mistaken for an event in the new process. A slow
+    subscriber is disconnected on overflow; its Last-Event-ID can then replay
+    the missed frames instead of silently skipping them.
+    """
 
     DEFAULT_QUEUE_SIZE = 256
+    DEFAULT_REPLAY_SIZE = 256
 
-    def __init__(self, max_queue_size: int = DEFAULT_QUEUE_SIZE) -> None:
+    def __init__(self, max_queue_size: int = DEFAULT_QUEUE_SIZE,
+                 replay_size: int = DEFAULT_REPLAY_SIZE) -> None:
         if max_queue_size < 1:
             raise ValueError("max_queue_size must be positive")
+        if replay_size < 1:
+            raise ValueError("replay_size must be positive")
         self.max_queue_size = max_queue_size
-        self._subscribers: list[asyncio.Queue[dict]] = []
+        # A replay must fit in the bounded subscriber queue.
+        self.replay_size = min(replay_size, max_queue_size)
+        self._instance = uuid4().hex
+        self._sequence = 0
+        self._history: deque[EventEnvelope] = deque(maxlen=self.replay_size)
+        self._subscribers: list[asyncio.Queue[EventEnvelope | None]] = []
+        self._overflowed: set[asyncio.Queue[EventEnvelope | None]] = set()
         self._lock = threading.Lock()
 
-    def subscribe(self) -> asyncio.Queue[dict]:
-        queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=self.max_queue_size)
-        with self._lock:
-            self._subscribers.append(queue)
-        return queue
+    def _event_id(self) -> str:
+        return f"{self._instance}:{self._sequence}"
 
-    def unsubscribe(self, queue: asyncio.Queue[dict]) -> None:
+    def subscribe(self, last_event_id: str | None = None) -> EventSubscription:
+        """Subscribe from a cursor, replaying later frames when still available.
+
+        A missing cursor starts at the current point in time. A cursor from a
+        previous server instance, the future, or beyond the replay window
+        yields a gap reason so the client can refresh its authoritative state.
+        """
+        queue: asyncio.Queue[EventEnvelope | None] = asyncio.Queue(maxsize=self.max_queue_size)
+        with self._lock:
+            current_id = self._event_id()
+            initial_id = current_id
+            replay_gap = None
+            replay_after = None
+
+            if last_event_id:
+                try:
+                    instance, raw_sequence = last_event_id.rsplit(":", 1)
+                    if not raw_sequence.isascii() or not raw_sequence.isdecimal():
+                        raise ValueError
+                    sequence = int(raw_sequence)
+                except (ValueError, AttributeError):
+                    replay_gap = "invalid-cursor"
+                else:
+                    if instance != self._instance:
+                        replay_gap = "server-restarted"
+                    elif sequence > self._sequence:
+                        replay_gap = "invalid-cursor"
+                    elif self._history and sequence < self._history[0].sequence - 1:
+                        replay_gap = "replay-window-expired"
+                    else:
+                        initial_id = last_event_id
+                        replay_after = sequence
+
+            if replay_gap is None and replay_after is not None:
+                for frame in self._history:
+                    if frame.sequence > replay_after:
+                        queue.put_nowait(frame)
+
+            self._subscribers.append(queue)
+            return EventSubscription(queue, initial_id, replay_gap)
+
+    def unsubscribe(self, queue: asyncio.Queue[EventEnvelope | None]) -> None:
         with self._lock:
             try:
                 self._subscribers.remove(queue)
             except ValueError:
                 pass
+            self._overflowed.discard(queue)
 
-    def publish(self, event: dict) -> None:
+    def publish(self, event: dict) -> str:
+        """Publish once and return the stable SSE ID assigned to this event."""
         with self._lock:
-            queues = list(self._subscribers)
-        for queue in queues:
-            if queue.full():
-                # Keep the latest state/progress notifications for a slow or
-                # suspended browser instead of retaining an unbounded backlog.
-                try:
-                    queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
-            queue.put_nowait(event)
+            self._sequence += 1
+            frame = EventEnvelope(self._event_id(), self._sequence, dict(event))
+            self._history.append(frame)
+            for queue in self._subscribers:
+                if queue in self._overflowed:
+                    continue
+                if queue.full():
+                    # Stop this stream and let EventSource reconnect with its
+                    # last delivered ID. Replaying is safer than silently
+                    # dropping a reminder or a state transition.
+                    while True:
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    self._overflowed.add(queue)
+                    queue.put_nowait(None)
+                else:
+                    queue.put_nowait(frame)
+            return frame.event_id
 
 
 class ConversationStates:
