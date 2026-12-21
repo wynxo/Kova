@@ -115,6 +115,26 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   console.log('live tool-call drafts: ok');
 }
 
+// stdout and stderr stream separately, then reconcile to the authoritative combined result.
+{
+  const live = context.cards.create({now: () => now});
+  const command = live.add({id: 'cmd-1', name: 'run_command', args: {command: 'echo hello'}});
+  live.output({id: 'cmd-1', stream: 'stdout', sequence: 1, chunk: 'hello '});
+  live.output({id: 'cmd-1', stream: 'stderr', sequence: 2, chunk: 'warning'});
+  live.output({id: 'cmd-1', stream: 'stdout', sequence: 3, chunk: 'world\n'});
+  const streams = byClass(command.body, 'tool-card-stream');
+  assert.equal(streams.length, 2, 'stdout and stderr have distinct sections');
+  assert.match(command.body.textContent, /stdout/);
+  assert.match(command.body.textContent, /stderr/);
+  assert.equal(byClass(streams[0], 'tool-card-output')[0].textContent, 'hello world\n');
+  assert.equal(byClass(streams[1], 'tool-card-output')[0].textContent, 'warning');
+  live.result({id: 'cmd-1', ok: true, output: 'hello world\nwarning'});
+  assert.equal(byClass(command.body, 'tool-card-stream').length, 0, 'live sections are replaced by the final output control');
+  assert.equal(byClass(command.body, 'tool-card-output').length, 1, 'one final combined output remains');
+  assert.equal(byClass(command.body, 'tool-card-output')[0].textContent, 'hello world\nwarning');
+  console.log('live stdout/stderr output: ok');
+}
+
 console.log('tool cards: ok');
 
 // A long output can be opened in the side panel (#182), as text.
