@@ -756,20 +756,6 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
             seed = secrets.randbelow(2 ** 31)
         if not 0 <= int(seed) < 2 ** 31:
             raise ImageGenError("The seed must be a whole number from 0 to 2147483647.")
-        model_id = active_model(cfg)
-        if model_id is None:
-            raise ImageGenError("Download an image model first: open Images and pick one.")
-        model = get_model(model_id)
-        width, height = parse_size(size or f"{model.size}x{model.size}", model.sizes)
-        if steps is not None and not 1 <= int(steps) <= 60:
-            raise ImageGenError("Steps must be from 1 to 60.")
-        extras: dict = {"seed": int(seed)}
-        if steps is not None:
-            extras["sample_params"] = {"sample_steps": int(steps)}
-        if negative_text:
-            extras["negative_prompt"] = negative_text
-        body_prompt = f"{text}<sd_cpp_extra_args>{json.dumps(extras)}</sd_cpp_extra_args>"
-        model_label = model_id
     if engine.busy:
         raise ImageGenError("Kova is already drawing a picture. Wait for it to finish.")
     async with engine.lock:
@@ -777,6 +763,23 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
         started = time.monotonic()
         try:
             if not external:
+                # The active model may have been removed while this generation
+                # waited for the engine lock. Resolve it only after acquiring
+                # the lock so queued work observes the post-removal state.
+                model_id = active_model(cfg)
+                if model_id is None:
+                    raise ImageGenError("Download an image model first: open Images and pick one.")
+                model = get_model(model_id)
+                width, height = parse_size(size or f"{model.size}x{model.size}", model.sizes)
+                if steps is not None and not 1 <= int(steps) <= 60:
+                    raise ImageGenError("Steps must be from 1 to 60.")
+                extras: dict = {"seed": int(seed)}
+                if steps is not None:
+                    extras["sample_params"] = {"sample_steps": int(steps)}
+                if negative_text:
+                    extras["negative_prompt"] = negative_text
+                body_prompt = f"{text}<sd_cpp_extra_args>{json.dumps(extras)}</sd_cpp_extra_args>"
+                model_label = model_id
                 url = await engine.url_for(model_label)
             async with egress.AsyncClient(transport=engine.transport,
                                           timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=10)) as client:
