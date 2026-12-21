@@ -55,12 +55,13 @@ def test_expired_replay_window_is_reported_as_a_gap():
     cursor = bus.publish({"number": 1})
     bus.publish({"number": 2})
     bus.publish({"number": 3})
+    bus.publish({"number": 4})
 
     subscription = bus.subscribe(cursor)
 
     assert subscription.replay == ()
     assert subscription.replay_gap == "replay-window-expired"
-    assert subscription.initial_event_id.endswith(":3")
+    assert subscription.initial_event_id.endswith(":4")
 
 
 def test_cursor_from_a_previous_server_instance_requests_resync():
