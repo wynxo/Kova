@@ -16,9 +16,15 @@ class Element {
   }
   set textContent(value) { this.text = String(value); this.children = []; }
   get textContent() { return this.text + this.children.map(child => child.textContent).join(''); }
-  append(...nodes) { for (const node of nodes) { node.parent = this; this.children.push(node); } }
+  append(...nodes) { for (const node of nodes) { node.parent = this; node.parentNode = this; this.children.push(node); } }
   setAttribute(key, value) { this.attrs[key] = String(value); }
-  remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+  remove() {
+    const parent = this.parentNode || this.parent;
+    if (!parent) return;
+    const index = parent.children.indexOf(this);
+    if (index >= 0) parent.children.splice(index, 1);
+    this.parent = null; this.parentNode = null;
+  }
 }
 const byClass = (node, cls) => [node, ...node.children.flatMap(child => byClass(child, cls))]
   .filter(child => child.className.split(' ').includes(cls));
@@ -133,6 +139,28 @@ assert.doesNotMatch(saved.node.textContent, /OK/);
   assert.equal(byClass(command.body, 'tool-card-output').length, 1, 'one final combined output remains');
   assert.equal(byClass(command.body, 'tool-card-output')[0].textContent, 'hello world\nwarning');
   console.log('live stdout/stderr output: ok');
+}
+
+// File writes expose lifecycle state and reconcile the completed diff once.
+{
+  const files = context.cards.create({now: () => now});
+  const write = files.add({id: 'write-1', name: 'write_file', args: {path: 'src/demo.py'}});
+  files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'staged', diff: '--- a/src/demo.py\n+++ b/src/demo.py\n+new'});
+  assert.match(write.body.textContent, /Preview — not applied/);
+  files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applying'});
+  assert.ok(write.title.textContent.includes('Writing src/demo.py'));
+  const beforeDiffs = diffs;
+  const fileChange = {path: 'src/demo.py', status: 'modified',
+    diff: '--- a/src/demo.py\n+++ b/src/demo.py\n@@ -1 +1 @@\n-old\n+new'};
+  files.fileEvent({id: 'write-1', path: 'src/demo.py', phase: 'applied', file_change: fileChange});
+  assert.ok(write.title.textContent.includes('Saved src/demo.py'));
+  assert.doesNotMatch(write.body.textContent, /Preview — not applied/, 'the staged preview is replaced after applying');
+  assert.equal(diffs, beforeDiffs + 1, 'the completed lifecycle renders one diff');
+  files.result({id: 'write-1', name: 'write_file', ok: true, output: 'saved', file_change: fileChange});
+  assert.equal(diffs, beforeDiffs + 1, 'final result must not duplicate lifecycle diff');
+  const failed = files.add({id: 'write-2', name: 'edit_file', args: {path: 'bad.py'}});
+  files.fileEvent({id: 'write-2', path: 'bad.py', phase: 'failed'});
+  assert.match(failed.title.textContent, /Write failed: bad.py/);
 }
 
 console.log('tool cards: ok');
