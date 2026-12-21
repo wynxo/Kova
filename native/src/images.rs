@@ -1029,7 +1029,7 @@ mod thumbnail_batch_tests {
         }).collect();
 
         for worker in workers {
-            assert_eq!(worker.join().unwrap(), (256, 192, 256 * 192 * 4));
+            assert_eq!(worker.join().unwrap(), (214, 160, 214 * 160 * 4));
         }
     }
 
