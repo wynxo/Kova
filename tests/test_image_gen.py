@@ -97,7 +97,7 @@ def test_installed_models_reject_symlinked_weight_files(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="directory symlink creation may require elevated Windows privileges")
 @pytest.mark.parametrize("symlink_component", ["images", "models"])
 def test_installed_models_reject_symlinked_managed_directories(tmp_path, monkeypatch, symlink_component):
-    blobs = {"a.gguf": b"a" * 3000, "vae.safetensors": b"v" * 1000}
+    blobs = {"a.gguf": b"a" * 3000, "b.gguf": b"b" * 2000, "vae.safetensors": b"v" * 1000}
     model = tiny_models(blobs)[0]
     monkeypatch.setattr(image_gen, "CATALOG", (model,))
     cfg = load_config(tmp_path)
