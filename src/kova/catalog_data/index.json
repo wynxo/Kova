@@ -23,7 +23,13 @@
         "productivity",
         "first-party"
       ],
-      "issue": 91
+      "issue": 91,
+      "capabilities": [
+        "Clipboard access",
+        "Slash command /clip"
+      ],
+      "network": [],
+      "data_handling": "Clipboard text is accessed locally only when you invoke the command."
     },
     {
       "name": "morning-briefing",
@@ -46,7 +52,13 @@
         "productivity",
         "first-party"
       ],
-      "issue": 95
+      "issue": 95,
+      "capabilities": [
+        "Briefing skill",
+        "Slash command /briefing"
+      ],
+      "network": [],
+      "data_handling": "Reads local reminders, scheduled jobs and memory notes; schedules only after confirmation."
     },
     {
       "name": "file-watcher",
@@ -63,7 +75,12 @@
         "first-party"
       ],
       "status": "coming-soon",
-      "issue": 108
+      "issue": 108,
+      "capabilities": [
+        "File watching"
+      ],
+      "network": [],
+      "data_handling": "Would watch only the files the user chooses."
     },
     {
       "name": "explain-error",
@@ -82,7 +99,12 @@
         "errors",
         "debugging",
         "first-party"
-      ]
+      ],
+      "capabilities": [
+        "Skill"
+      ],
+      "network": [],
+      "data_handling": "Instructions only; adds no tools or external network access."
     },
     {
       "name": "weekly-review",
@@ -101,7 +123,13 @@
         "planning",
         "productivity",
         "first-party"
-      ]
+      ],
+      "capabilities": [
+        "Skill",
+        "Memory and reminder suggestions"
+      ],
+      "network": [],
+      "data_handling": "May save a memory or create reminders only after the user agrees."
     },
     {
       "name": "translator",
@@ -124,7 +152,16 @@
         "writing",
         "first-party"
       ],
-      "issue": 419
+      "issue": 419,
+      "capabilities": [
+        "Bot",
+        "Web search",
+        "Memory"
+      ],
+      "network": [
+        "Configured web-search provider"
+      ],
+      "data_handling": "Reads web pages, keeps its own notes and can read the user's memory."
     },
     {
       "name": "tutor",
@@ -147,7 +184,17 @@
         "education",
         "first-party"
       ],
-      "issue": 419
+      "issue": 419,
+      "capabilities": [
+        "Bot",
+        "Web search",
+        "Memory",
+        "Reminders"
+      ],
+      "network": [
+        "Configured web-search provider"
+      ],
+      "data_handling": "Reads web pages, keeps its own notes and can read memory; reminders require approval."
     },
     {
       "name": "critic",
@@ -170,7 +217,17 @@
         "writing",
         "first-party"
       ],
-      "issue": 419
+      "issue": 419,
+      "capabilities": [
+        "Bot",
+        "Web search",
+        "File reading",
+        "Memory"
+      ],
+      "network": [
+        "Configured web-search provider"
+      ],
+      "data_handling": "Reads web pages and files in its working folder; it does not write or run commands."
     },
     {
       "name": "images",
@@ -194,7 +251,16 @@
         "creative",
         "first-party"
       ],
-      "issue": 421
+      "issue": 421,
+      "capabilities": [
+        "Image generation",
+        "Slash command /imagine",
+        "generate_image tool"
+      ],
+      "network": [
+        "Configured image backend (may be remote)"
+      ],
+      "data_handling": "Prompts go to the explicitly configured image backend; Local only blocks non-loopback endpoints."
     }
   ]
 }
