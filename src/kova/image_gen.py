@@ -31,6 +31,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -295,15 +296,60 @@ def _file(cfg: Config, artifact: Artifact) -> Path:
     return models_dir(cfg) / artifact.name
 
 
+def _safe_model_directory(cfg: Config, *, create: bool = False) -> Path | None:
+    """Return the real managed model directory, refusing symlinked path components."""
+    image_root, directory = root(cfg), models_dir(cfg)
+    try:
+        if create:
+            if image_root.exists() or image_root.is_symlink():
+                if not stat.S_ISDIR(image_root.lstat().st_mode):
+                    return None
+            else:
+                image_root.mkdir(parents=True, exist_ok=True)
+            if directory.exists() or directory.is_symlink():
+                if not stat.S_ISDIR(directory.lstat().st_mode):
+                    return None
+            else:
+                directory.mkdir()
+        image_info = image_root.lstat()
+        model_info = directory.lstat()
+        if not stat.S_ISDIR(image_info.st_mode) or not stat.S_ISDIR(model_info.st_mode):
+            return None
+        image_real = image_root.resolve(strict=True)
+        model_real = directory.resolve(strict=True)
+        if model_real.parent != image_real:
+            return None
+        return model_real
+    except (OSError, RuntimeError):
+        return None
+
+
+def _safe_model_file(cfg: Config, artifact: Artifact) -> Path | None:
+    """Return a pinned regular file inside images/models, never following symlinks."""
+    directory = _safe_model_directory(cfg)
+    if directory is None or not artifact.name or Path(artifact.name).name != artifact.name:
+        return None
+    candidate = _file(cfg, artifact)
+    try:
+        info = candidate.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size != artifact.size:
+            return None
+        resolved = candidate.resolve(strict=True)
+        if resolved.parent != directory:
+            return None
+        return resolved
+    except (OSError, RuntimeError):
+        return None
+
+
 def installed_models(cfg: Config) -> list[str]:
-    """Models whose every file was verified and is still the pinned size."""
+    """Models whose every pinned file is still a regular file in the managed model directory."""
     verified = set(_state(cfg).get("verified") or [])
     result = []
     for model in CATALOG:
         if model.id not in verified:
             continue
-        if all(_file(cfg, artifact).is_file() and _file(cfg, artifact).stat().st_size == artifact.size
-               for _, artifact in model.files):
+        if all(_safe_model_file(cfg, artifact) is not None for _, artifact in model.files):
             result.append(model.id)
     return result
 
@@ -330,6 +376,8 @@ async def install_model(cfg: Config, model_id: str, profile: dict, *,
                         force: bool = False) -> AsyncIterator[dict]:
     """Download and verify every file of one model; yields progress events."""
     model = get_model(model_id)
+    if _safe_model_directory(cfg, create=True) is None:
+        raise ImageGenError("The managed image-model directory is unsafe or cannot be created. Remove the symlink and retry.")
     cpu = not profile.get("vram_bytes")
     fit = rate(model, profile, cpu=cpu, installed=model_id in installed_models(cfg))
     if fit["rating"] == "too-big" and not force:
@@ -489,7 +537,10 @@ class ImageEngine:
     def command(self, binary: Path, model: ImageModel, port: int) -> list[str]:
         argv = [str(binary)]
         for option, artifact in model.files:
-            argv += [option, str(_file(self.cfg, artifact))]
+            path = _safe_model_file(self.cfg, artifact)
+            if path is None:
+                raise ImageGenError("A model weight is missing or is not a regular file inside Kova's managed image-model directory. Reinstall the model.")
+            argv += [option, str(path)]
         argv += ["--listen-ip", "127.0.0.1", "--listen-port", str(port),
                  "--steps", str(model.steps), "--cfg-scale", str(model.cfg_scale),
                  "-W", str(model.size), "-H", str(model.size), *model.extra_args]
