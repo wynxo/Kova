@@ -496,11 +496,11 @@ class ModelClient:
                             if conversation_id is not None:
                                 await data_stream.aclose()
                 finally:
-                    if conversation_id is not None and not complete:
-                        # User Stop, parser failure, expiry or exhausted reconnects:
-                        # discard the replay session so the server stops retaining this buffer.
-                        # The pinned llama.cpp implementation explicitly does not guarantee
-                        # that DELETE aborts the underlying inference task.
+                    if conversation_id is not None and not done_marker:
+                        # Release the replay buffer whenever its explicit terminal marker
+                        # was not received. A terminal finish_reason can still make a
+                        # compatible response complete without sending [DONE].
+                        # DELETE releases buffered bytes; it does not guarantee task abort.
                         try:
                             await asyncio.wait_for(
                                 client.delete(

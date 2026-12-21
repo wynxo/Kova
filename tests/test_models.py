@@ -111,6 +111,41 @@ async def test_explicit_completion_accepts_done_or_finish_reason(entry, terminal
     assert events[-1].type == "done"
 
 
+async def test_resumable_finish_reason_without_done_releases_replay_buffer(entry):
+    wire = (
+        b'data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}\n\n'
+    )
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        if request.method == 'POST' and request.url.path.endswith('/chat/completions'):
+            return httpx.Response(200, content=wire, headers={'content-type': 'text/event-stream'})
+        if request.method == 'POST' and request.url.path.endswith('/streams/lookup'):
+            conversation_id = json.loads(request.content)['conversation_ids'][0]
+            return httpx.Response(200, json=[{
+                'conversation_id': conversation_id,
+                'total_bytes': len(wire),
+                'is_done': True,
+            }])
+        if request.method == 'DELETE' and request.url.path.endswith('/stream'):
+            return httpx.Response(204)
+        raise AssertionError(f'Unexpected replay request: {request.method} {request.url}')
+
+    events = [event async for event in ModelClient(
+        entry, httpx.MockTransport(handle)
+    )._stream([{'role': 'user', 'content': 'Hello'}], resumable=True)]
+
+    assert events[-1].type == 'done'
+    completion = next(r for r in requests if r.method == 'POST' and r.url.path.endswith('/chat/completions'))
+    conversation_id = completion.headers['X-Conversation-Id']
+    lookups = [r for r in requests if r.method == 'POST' and r.url.path.endswith('/streams/lookup')]
+    deletes = [r for r in requests if r.method == 'DELETE' and r.url.path.endswith('/stream')]
+    assert len(lookups) == 1
+    assert len(deletes) == 1
+    assert deletes[0].url.params['conv_id'] == conversation_id
+
+
 async def test_content_filter_finish_reason_is_not_successful_completion(entry):
     wire = (
         'data: ' + json.dumps({"choices": [{"delta": {"content": "Partial answer"}, "finish_reason": None}]}) + '\n\n'
