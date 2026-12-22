@@ -5,6 +5,7 @@
   "extensions": [
     {
       "name": "clipboard",
+      "added_at": "2026-11-14",
       "kind": "plugin",
       "version": "0.1.0",
       "description": "Lets Kova read what you copied, and copy text back, with no paste step. Adds /clip.",
@@ -33,6 +34,7 @@
     },
     {
       "name": "morning-briefing",
+      "added_at": "2026-11-14",
       "featured": true,
       "kind": "plugin",
       "version": "0.1.0",
@@ -63,6 +65,7 @@
     },
     {
       "name": "file-watcher",
+      "added_at": "2026-11-14",
       "kind": "plugin",
       "version": "0.1.0",
       "description": "Tells you when a config, save or log file changes, with a short diff. Needs a watch job kind in Kova first.",
@@ -85,6 +88,7 @@
     },
     {
       "name": "explain-error",
+      "added_at": "2026-11-14",
       "kind": "skill",
       "version": "0.1.0",
       "description": "Turns a pasted error, stack trace or log line into what went wrong, the likely cause and the next step.",
@@ -109,6 +113,7 @@
     },
     {
       "name": "weekly-review",
+      "added_at": "2026-11-14",
       "kind": "skill",
       "version": "0.1.0",
       "description": "A short weekly review: what got done, what slipped, and the three things that matter next week.",
@@ -134,6 +139,7 @@
     },
     {
       "name": "translator",
+      "added_at": "2026-11-27",
       "kind": "bot",
       "version": "0.1.0",
       "description": "Translates between languages and keeps the tone, not just the words. Chat with @translator.",
@@ -166,6 +172,7 @@
     },
     {
       "name": "tutor",
+      "added_at": "2026-11-27",
       "featured": true,
       "kind": "bot",
       "version": "0.1.0",
@@ -200,6 +207,7 @@
     },
     {
       "name": "critic",
+      "added_at": "2026-11-27",
       "kind": "bot",
       "version": "0.1.0",
       "description": "Finds the weak spots in a plan, draft or argument before someone else does. Good in group chats. Chat with @critic.",
@@ -233,6 +241,7 @@
     },
     {
       "name": "images",
+      "added_at": "2026-11-27",
       "featured": true,
       "kind": "plugin",
       "version": "0.1.1",
