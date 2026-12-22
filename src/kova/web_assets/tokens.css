@@ -27,9 +27,9 @@
   --motion-bot-blink: 6000ms;
   --motion-ease-linear: cubic-bezier(0, 0, 1, 1);
   --motion-ease-out: cubic-bezier(0, 0, 0.58, 1);
-  --motion-ease-bot-transform: cubic-bezier(0.2, 0.8, 0.2, 1);
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-bot-transform: cubic-bezier(0.2, 0.8, 0.2, 1);
   --type-size-micro: 10px;
   --type-size-small: 11px;
   --type-size-control: 13.5px;
@@ -47,8 +47,6 @@
   --type-leading-welcome: 1.65;
   --type-leading-message: 1.68;
   --type-leading-trace: 1.45;
-  --type-measure-prose: 66ch;
-  --type-measure-chat: 80ch;
 }
 
 :root, [data-theme="dark"] {
