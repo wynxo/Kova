@@ -4,7 +4,7 @@ on:
   push:
     branches: [feat/live-screenshot-capture]
   pull_request:
-    branches: [main]
+    branches: [main, feat/marketplace-categories-hosting]
 
 permissions:
   contents: read
