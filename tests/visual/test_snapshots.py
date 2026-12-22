@@ -337,7 +337,7 @@ def test_capture_live_plugins_workspace(chromium, kova):
         workspace.wait_for(state="visible", timeout=15_000)
         page.locator('#workbench-nav [data-workbench-action="plugins"]').wait_for(state="visible", timeout=15_000)
         expect(page.locator('#workbench-nav [data-workbench-action="plugins"]')).to_have_attribute("aria-current", "page")
-        page.locator(".plugins-card").first.wait_for(state="visible", timeout=15_000)
+        page.locator(".plugins-entry").first.wait_for(state="visible", timeout=15_000)
         page.evaluate("() => document.fonts.ready")
         page.mouse.move(-1, -1)
         screenshot = page.screenshot(animations="disabled", caret="hide")
@@ -928,7 +928,7 @@ def test_workbench_layout_preview(chromium, kova):
                 expect(plugins.locator(".plugins-detail")).to_be_visible()
                 expect(plugins.locator(".plugins-detail-head h2")).to_have_text("images")
                 assert "has-selection" in (plugins.locator(".plugins-page-body").get_attribute("class") or "")
-                assert plugins.locator(".plugins-entry-list").is_visible()
+                assert plugins.locator(".plugins-entry-list").first.is_visible()
                 raw = page.screenshot(full_page=False, animations="disabled", caret="hide")
                 with Image.open(BytesIO(raw)) as png:
                     clean = png.convert("RGB")
