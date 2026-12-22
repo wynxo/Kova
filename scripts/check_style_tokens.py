@@ -19,7 +19,7 @@ EXCEPTIONS_PATH = ROOT / "design" / "style-token-exceptions.json"
 GENERATED = "src/kova/web_assets/tokens.css"
 
 DECLARATION = re.compile(
-    r"(?:^|[;{]\s*)((?:--)?[a-zA-Z][a-zA-Z0-9_-]*)\s*:\s*([^;{}]+);"
+    r"(?:(?<=^)|(?<=[;{]))\s*((?:--)?[a-zA-Z][a-zA-Z0-9_-]*)\s*:\s*([^;{}]+);"
 )
 COMMENT = re.compile(r"/\*[\s\S]*?\*/")
 DIMENSION = re.compile(r"(?<![\w-])(-?(?:\d+(?:\.\d+)?|\.\d+))(px|rem|em)\b", re.I)
