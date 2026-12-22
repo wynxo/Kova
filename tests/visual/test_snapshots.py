@@ -866,6 +866,22 @@ def test_workbench_layout_preview(chromium, kova):
             page = context.new_page()
             open_screen(page, kova, "workbench", "dark")
             expect(page.locator("html")).to_have_attribute("data-shell", "workbench")
+
+            # Explicit chat width preferences must survive the Workbench layout.
+            width_control = page.locator("html")
+            original_width = width_control.get_attribute("data-chat-width")
+            width_control.evaluate("(node) => node.setAttribute('data-chat-width', 'narrow')")
+            narrow_width = width_control.evaluate(
+                "(node) => getComputedStyle(node).getPropertyValue('--column').trim()")
+            assert narrow_width == "600px", f"Workbench ignored Narrow chat width: {narrow_width}"
+            width_control.evaluate("(node) => node.setAttribute('data-chat-width', 'wide')")
+            wide_width = width_control.evaluate(
+                "(node) => getComputedStyle(node).getPropertyValue('--column').trim()")
+            assert wide_width == "1100px", f"Workbench ignored Wide chat width: {wide_width}"
+            if original_width is None:
+                width_control.evaluate("(node) => node.removeAttribute('data-chat-width')")
+            else:
+                width_control.evaluate("(node, value) => node.setAttribute('data-chat-width', value)", original_width)
             if width > 720:
                 expect(page.locator("#sidebar")).to_be_visible()
             else:

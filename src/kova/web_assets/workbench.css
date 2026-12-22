@@ -7,6 +7,11 @@
 
 html[data-shell="workbench"] {
   --sidebar-w:calc(var(--space-12) * 5 + var(--space-4));
+}
+
+/* Normal uses the shared chat measure; explicit Narrow and Wide preferences
+   continue to come from app.css and are not shadowed by the Workbench shell. */
+html[data-shell="workbench"]:not([data-chat-width="narrow"]):not([data-chat-width="wide"]) {
   --column:var(--type-measure-chat);
 }
 
