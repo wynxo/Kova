@@ -730,7 +730,7 @@ html[data-shell="workbench"] .trace-legend li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  min-height: var(--space-12);
+  min-height: calc(var(--space-12) + var(--space-3));
   padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-6) + var(--space-2));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -834,7 +834,7 @@ html[data-shell="workbench"] :is(#send, #stop) {
     padding: var(--space-3);
   }
   html[data-shell="workbench"] .trace-legend li {
-    min-height: calc(var(--space-12) + var(--space-2));
+    min-height: calc(var(--space-12) + var(--space-8));
     padding: var(--space-3) var(--space-2) var(--space-2) calc(var(--space-5) + var(--space-2));
   }
   html[data-shell="workbench"] .trace-legend li::before {
@@ -873,7 +873,7 @@ html[data-shell="workbench"] :is(#send, #stop) {
     padding: var(--space-2);
   }
   html[data-shell="workbench"] .trace-legend li {
-    min-height: calc(var(--space-12) + var(--space-1));
+    min-height: calc(var(--space-12) + var(--space-6));
     padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-5) + var(--space-1));
   }
   html[data-shell="workbench"] .trace-legend li::before {
