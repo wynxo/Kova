@@ -236,6 +236,7 @@ In CSS the semantic layer is resolved to theme-free custom properties, so a comp
 - Motion: `--motion-fast` (120ms) for hover/press, `--motion-base` (180ms) for popovers,
   `--motion-slow` (280ms) for view changes. `--motion-instant` for state flips with no travel.
   `--motion-bot-blink` (6000ms) is the default idle blink interval for bot avatars.
+  Use `--motion-ease-linear` only for transitions whose timing must be linear.
 - Text size, density, font, content width and avatars are settings, not component opinions:
   `data-text-size`, `data-density`, `data-font`, `data-chat-width` and `data-avatars` on
   `<html>` swap these tokens, or the shared `--column`, one step up or down.
