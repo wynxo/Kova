@@ -108,7 +108,7 @@ offline:
 
 Schema 1 accepts optional marketplace detail fields while remaining compatible with older
 indexes. Entries may declare `capabilities`, `dependencies`, `network` destinations,
-`license`, `repository`, `min_kova` / `max_kova`, `data_handling` and `changelog`.
+`license`, `repository`, `min_kova` / `max_kova`, `data_handling`, `changelog` and the `featured` flag.
 Missing fields remain empty; invalid types cause that entry to be skipped rather than
 silently misrepresenting its permissions or compatibility.
 
@@ -122,6 +122,7 @@ silently misrepresenting its permissions or compatibility.
       "version": "0.1.0",
       "description": "One or two sentences.",
       "author": "Kova",
+      "featured": true,
       "homepage": "https://example.com/clipboard",
       "source": {
         "url": "https://example.com/clipboard-0.1.0.tar.gz",
@@ -145,6 +146,7 @@ silently misrepresenting its permissions or compatibility.
 | `description`, `author`, `homepage` | no | shown in search and on the card |
 | `permissions` | no | a plain-language summary; the real list is read from the plugin itself at install time |
 | `tags` | no | words for search |
+| `featured` | no | `true` places the entry in the Marketplace's curated Featured section; defaults to `false` |
 | `status` | no | `available` (default) or `coming-soon` (listed, not installable) |
 | `issue` | no | the Kova issue that tracks a coming-soon entry |
 
