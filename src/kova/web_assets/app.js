@@ -3839,6 +3839,31 @@
       if (entry.description) text.append(el('p', '', entry.description));
       text.append(el('p', 'panel-meta', [entry.author ? `by ${entry.author}` : '', entry.tags.join(', ')].filter(Boolean).join(' · ')));
       section(text, 'What it may do', entry.permissions);
+
+      const detail = el('details', 'mcp-tools');
+      detail.append(el('summary', '', 'Full details'));
+      section(detail, 'Capabilities', entry.capabilities || []);
+      section(detail, 'Dependencies', entry.dependencies || []);
+      section(detail, 'Network destinations', entry.network || []);
+      section(detail, 'Permissions', entry.permissions || []);
+      const compatibility = [
+        entry.min_kova ? `Kova ${entry.min_kova} or newer` : '',
+        entry.max_kova ? `up to ${entry.max_kova}` : '',
+      ].filter(Boolean);
+      section(detail, 'Compatibility', compatibility.length ? [compatibility.join(' · ')] : []);
+      for (const [label, value] of [
+        ['Data handling', entry.data_handling],
+        ['License', entry.license],
+        ['Changelog', entry.changelog],
+        ['Repository', entry.repository],
+        ['Homepage', entry.homepage],
+      ]) {
+        if (typeof value === 'string' && value.trim()) {
+          detail.append(el('p', 'ext-label', label), el('p', 'panel-meta', value));
+        }
+      }
+      if (detail.children.length > 1) text.append(detail);
+
       if (entry.status === 'available') text.append(el('p', 'panel-meta ext-code', `Source: ${entry.source.url}`));
       const button = el('button', 'btn quiet'); button.type = 'button';
       const upgrade = !!entry.installed_version;
@@ -3898,7 +3923,7 @@
       }
       if (!data.catalog) { list.append(el('p', 'panel-empty', 'Loading the marketplace…')); return; }
       const entries = data.catalog.entries.filter(entry => (filterKind === 'all' || entry.kind === filterKind)
-        && matches(entry.name, entry.description, entry.tags, entry.author));
+        && matches(entry.name, entry.description, entry.tags, entry.author, entry.capabilities, entry.dependencies, entry.license, entry.data_handling));
       if (sort.value === 'name-asc') entries.sort((a, b) => a.name.localeCompare(b.name));
       else if (sort.value === 'name-desc') entries.sort((a, b) => b.name.localeCompare(a.name));
       else if (sort.value === 'kind') entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));

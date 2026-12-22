@@ -86,13 +86,15 @@ separate full-window views:
 
 ```sh
 uv run kova screenshot --view images
+uv run kova screenshot --view marketplace
 uv run kova screenshot --view all --width 1600 --height 1000 --scale 1.25
 ```
 
 By default, PNGs and a JSON manifest go to
 `KOVA_HOME/screenshots/<timestamp>/`. Pass `--output-dir PATH` to choose
-another folder. A full-window Images capture also includes whatever chat
-content is currently visible behind the side panel, so review it before sharing.
+another folder. The Marketplace capture opens the real catalog dialog; the Images
+capture opens the Images workspace. Both include the surrounding app shell, so
+review visible chat content before sharing.
 The command does not reuse your regular browser profile or expose the server
 bearer token to Chromium.
 
