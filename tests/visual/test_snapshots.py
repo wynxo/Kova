@@ -316,6 +316,7 @@ def test_capture_live_images_workspace(chromium, kova):
 def test_capture_live_plugins_workspace(chromium, kova):
     """Save a real browser capture of the first-class Plugins workspace for CI artifacts."""
     from PIL import Image
+    from playwright.sync_api import expect
 
     context = chromium.new_context(
         viewport={"width": 1600, "height": 1000},
