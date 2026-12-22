@@ -118,8 +118,8 @@ class Entry:
     data_handling: str = ""
     changelog: str = ""
     status: str = "available"
-    featured: bool = False
     issue: int | None = None
+    featured: bool = False
 
     @property
     def available(self) -> bool:
