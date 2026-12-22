@@ -563,6 +563,7 @@ def test_status_reports_selected_backend_capabilities(http, monkeypatch):
     assert configured["engine"]["source"] == "server"
     assert configured["backend"]["id"] == "openai-compatible"
     assert configured["backend"]["remote"] is True
+    assert configured["backend"]["uses_local_model"] is False
     assert configured["backend"]["capabilities"] == {
         "seed": False, "steps": False, "negative_prompt": False,
         "image_editing": False, "progress": False, "cancellation": False,
