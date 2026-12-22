@@ -1022,7 +1022,7 @@ dialog.ext-dialog { width:min(640px, calc(100vw - 24px)); }
   body { transition:grid-template-columns var(--motion-slow) var(--motion-ease-standard); }
   #sidebar { width:var(--sidebar-w); transition:transform var(--motion-slow) var(--motion-ease-standard), visibility 0s; }
   body.sidebar-collapsed { grid-template-columns:0 minmax(0, 1fr); }
-  .sidebar-collapsed #sidebar { transform:translateX(-100%); visibility:hidden; transition:transform var(--motion-slow) var(--motion-ease-standard), visibility var(--motion-instant) linear var(--motion-slow); }
+  .sidebar-collapsed #sidebar { transform:translateX(-100%); visibility:hidden; transition:transform var(--motion-slow) var(--motion-ease-standard), visibility var(--motion-instant) var(--motion-ease-linear) var(--motion-slow); }
 }
 @media (max-width:720px) {
   body { grid-template-columns:minmax(0, 1fr); }
