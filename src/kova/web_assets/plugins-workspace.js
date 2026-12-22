@@ -79,7 +79,7 @@
 
     const masthead = make('header', 'plugins-masthead');
     const mastheadCopy = make('div', 'plugins-masthead-copy');
-    mastheadCopy.append(make('p', 'plugins-eyebrow', 'DISCOVER CAPABILITIES'));
+    mastheadCopy.append(make('p', 'plugins-eyebrow', 'Plugin directory'));
     mastheadCopy.append(make('h1', '', 'Plugins'));
     mastheadCopy.append(make('p', 'plugins-lede', 'Add tools, workflows and creative capabilities to Kova.'));
     const reload = button('Refresh', 'btn quiet small', () => void load());
@@ -181,8 +181,8 @@
       }
       installedCount.textContent = String(data.plugins.length + data.skills.length);
       installedCount.hidden = data.plugins.length + data.skills.length === 0;
-      toolbar.hidden = activeTab !== 'discover' || Boolean(selected);
-      categoryRail.hidden = activeTab !== 'discover' || Boolean(selected);
+      toolbar.hidden = activeTab !== 'discover';
+      categoryRail.hidden = activeTab !== 'discover';
     }
     function renderCategories(entries) {
       categoryRail.replaceChildren();
@@ -193,6 +193,8 @@
         const label = key === 'all' ? 'All' : key === 'uncategorized' ? 'Uncategorized' : categories[key][0];
         const item = button(label, 'plugins-category', () => {
           activeCategory = key;
+          selected = null;
+          pendingReview = null;
           render();
         });
         item.setAttribute('aria-pressed', String(key === activeCategory));
@@ -207,7 +209,7 @@
       return pieces.join(' · ');
     }
     function addChips(parent, entry) {
-      const chips = make('div', 'plugins-card-chips');
+      const chips = make('div', 'plugins-entry-chips');
       const category = categories[entry.category] && categories[entry.category][0]
         || (entry.category === 'uncategorized' ? 'Uncategorized' : '');
       if (category) chips.append(make('span', 'plugins-chip', category));
@@ -217,22 +219,29 @@
       parent.append(chips);
     }
     function card(entry) {
-      const item = make('button', 'plugins-card');
-      item.type = 'button';
-      item.setAttribute('aria-label', 'View ' + entry.name);
-      const top = make('div', 'plugins-card-top');
-      top.append(icon(categories[entry.category] ? categories[entry.category][1] : 'puzzle'));
-      top.append(make('span', 'plugins-card-kind', entry.kind || 'Plugin'));
-      if (entry.featured) top.append(make('span', 'plugins-featured', 'Featured'));
-      item.append(top, make('strong', 'plugins-card-title', entry.name),
-        make('p', 'plugins-card-description', entry.description || 'No description supplied.'),
-        make('p', 'plugins-card-byline', metadataLine(entry)));
-      addChips(item, entry);
-      item.addEventListener('click', () => {
+      const item = button('', 'plugins-entry', () => {
         selected = entry.name;
         pendingReview = null;
         render();
       });
+      item.setAttribute('aria-label', 'View ' + entry.name);
+      item.setAttribute('aria-pressed', String(entry.name === selected));
+      const mark = icon(categories[entry.category] ? categories[entry.category][1] : 'puzzle');
+      const copy = make('div', 'plugins-entry-copy');
+      const heading = make('div', 'plugins-entry-head');
+      const kind = clean(entry.kind) || 'Plugin';
+      heading.append(make('strong', 'plugins-entry-title', entry.name));
+      heading.append(make('span', 'plugins-entry-kind', kind.charAt(0).toUpperCase() + kind.slice(1)));
+      copy.append(heading,
+        make('p', 'plugins-entry-description', entry.description || 'No description supplied.'),
+        make('p', 'plugins-entry-byline', metadataLine(entry)));
+      const meta = make('div', 'plugins-entry-meta');
+      if (entry.featured) meta.append(make('span', 'plugins-featured', 'Featured'));
+      addChips(meta, entry);
+      const arrow = make('span', 'icon i-chevron-right');
+      arrow.setAttribute('aria-hidden', 'true');
+      meta.append(arrow);
+      item.append(mark, copy, meta);
       return item;
     }
     function section(title, note, entries) {
@@ -244,9 +253,9 @@
       if (note) copy.append(make('p', '', note));
       header.append(copy, make('span', 'plugins-group-count', String(entries.length)));
       group.append(header);
-      const grid = make('div', 'plugins-card-grid');
-      entries.forEach(entry => grid.append(card(entry)));
-      group.append(grid);
+      const list = make('div', 'plugins-entry-list');
+      entries.forEach(entry => list.append(card(entry)));
+      group.append(list);
       catalogContent.append(group);
     }
     function details(parent, title, lines) {
@@ -260,7 +269,7 @@
     }
     function reviewPanel(entry, review) {
       const box = make('section', 'plugins-review');
-      box.append(make('p', 'plugins-eyebrow', 'INSTALL REVIEW'));
+      box.append(make('p', 'plugins-eyebrow', 'Install review'));
       box.append(make('h3', '', 'Install ' + entry.name + '?'));
       box.append(make('p', 'plugins-review-lede',
         'Nothing is installed until you confirm. Read the verified package details before proceeding.'));
@@ -308,7 +317,7 @@
     function renderDetail(entry) {
       detailContent.replaceChildren();
       detailContent.hidden = false;
-      const back = button('Back to plugins', 'plugins-back', () => {
+      const back = button('Close details', 'plugins-back', () => {
         selected = null;
         pendingReview = null;
         render();
@@ -462,6 +471,7 @@
       detailContent.replaceChildren();
       detailContent.hidden = true;
       if (activeTab === 'installed') {
+        pageBody.classList.remove('has-selection');
         renderInstalled();
         return;
       }
@@ -471,13 +481,10 @@
       }
       const allEntries = data.catalog.entries || [];
       renderCategories(allEntries);
-      renderCategories(allEntries);
       const entries = filteredEntries();
       const selectedEntry = selected && allEntries.find(entry => entry.name === selected);
-      if (selectedEntry) {
-        renderDetail(selectedEntry);
-        return;
-      }
+      pageBody.classList.toggle('has-selection', Boolean(selectedEntry));
+      if (selectedEntry) renderDetail(selectedEntry);
       const featured = entries.filter(entry => entry.featured === true);
       const featuredNames = new Set(featured.map(entry => entry.name));
       const recent = sort.value === 'recent' ? [] : entries
@@ -552,8 +559,16 @@
     const installedLauncher = document.getElementById('open-extensions');
     if (discoverLauncher) discoverLauncher.onclick = () => openWorkspace('discover');
     if (installedLauncher) installedLauncher.onclick = () => openWorkspace('installed');
-    search.addEventListener('input', () => { if (!selected) render(); });
-    sort.addEventListener('change', render);
+    search.addEventListener('input', () => {
+      selected = null;
+      pendingReview = null;
+      render();
+    });
+    sort.addEventListener('change', () => {
+      selected = null;
+      pendingReview = null;
+      render();
+    });
     tabs.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
