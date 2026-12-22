@@ -125,3 +125,9 @@ def test_a_non_generated_raw_colour_is_caught_in_custom_properties():
         "src/kova/web_assets/custom.css",
     )
     assert [(item["kind"], item["property"]) for item in findings] == [("color", "--panel-custom")]
+
+
+def test_repository_stylesheets_pass_with_the_exact_exception_registry():
+    exceptions = style_tokens.load_exceptions()
+    assert exceptions, "exceptions must remain explicit and reasoned, not a blanket disable"
+    assert style_tokens.audit(ROOT, exceptions) == []
