@@ -64,7 +64,7 @@ dialog.palette::backdrop { background:var(--bg-overlay); }
 .palette-title {
   position:absolute;
   width:1px; height:1px;
-  margin:-1px; padding:0;
+  margin:calc(0px - (calc(var(--space-0-5) / 2))); padding:0;
   overflow:hidden;
   clip:rect(0 0 0 0);
   clip-path:inset(50%);
@@ -189,7 +189,7 @@ dialog.palette .palette-input:focus-visible {
 .palette-status {
   position:absolute;
   width:1px; height:1px;
-  margin:-1px; padding:0;
+  margin:calc(0px - (calc(var(--space-0-5) / 2))); padding:0;
   overflow:hidden;
   clip:rect(0 0 0 0);
   clip-path:inset(50%);
