@@ -108,6 +108,15 @@ class Entry:
     sha256: str = ""
     permissions: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    capabilities: list[str] = field(default_factory=list)
+    dependencies: list[str] = field(default_factory=list)
+    network: list[str] = field(default_factory=list)
+    license: str = ""
+    repository: str = ""
+    min_kova: str = ""
+    max_kova: str = ""
+    data_handling: str = ""
+    changelog: str = ""
     status: str = "available"
     issue: int | None = None
 
@@ -120,12 +129,16 @@ class Entry:
                 "description": self.description, "author": self.author,
                 "homepage": self.homepage, "source": {"url": self.url, "sha256": self.sha256},
                 "permissions": list(self.permissions), "tags": list(self.tags),
-                "status": self.status, "issue": self.issue}
+                "capabilities": list(self.capabilities), "dependencies": list(self.dependencies),
+                "network": list(self.network), "license": self.license,
+                "repository": self.repository, "min_kova": self.min_kova,
+                "max_kova": self.max_kova, "data_handling": self.data_handling,
+                "changelog": self.changelog, "status": self.status, "issue": self.issue}
 
     def matches(self, query: str) -> bool:
         words = query.casefold().split()
         text = " ".join([self.name, self.description, self.author, self.kind,
-                         *self.tags]).casefold()
+                         *self.tags, *self.capabilities]).casefold()
         return all(word in text for word in words)
 
 
@@ -200,10 +213,19 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
     issue = raw.get("issue")
     if issue is not None and not (isinstance(issue, int) and not isinstance(issue, bool)):
         raise CatalogError(f"{name}: issue must be a number")
+    min_kova, max_kova = _text(raw, "min_kova"), _text(raw, "max_kova")
+    for label, value in (("min_kova", min_kova), ("max_kova", max_kova)):
+        if value and not _VERSION_RE.match(value):
+            raise CatalogError(f"{name}: {label} is not a valid version")
     return Entry(name=name, kind=kind, version=version, description=_text(raw, "description"),
                  author=_text(raw, "author"), homepage=_text(raw, "homepage"),
                  url=url, sha256=sha, permissions=_strings(raw, "permissions"),
-                 tags=_strings(raw, "tags"), status=status, issue=issue)
+                 tags=_strings(raw, "tags"), capabilities=_strings(raw, "capabilities"),
+                 dependencies=_strings(raw, "dependencies"), network=_strings(raw, "network"),
+                 license=_text(raw, "license"), repository=_text(raw, "repository"),
+                 min_kova=min_kova, max_kova=max_kova,
+                 data_handling=_text(raw, "data_handling"), changelog=_text(raw, "changelog"),
+                 status=status, issue=issue)
 
 
 def parse_index(data: object, source: str, *, kinds: tuple[str, ...] = KINDS) -> Catalog:
