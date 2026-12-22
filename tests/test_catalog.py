@@ -92,6 +92,7 @@ def test_bundled_index_is_valid_and_every_checksum_is_current():
     assert loaded.bundled and not loaded.skipped
     names = {item.name for item in loaded.entries}
     assert {"clipboard", "morning-briefing", "file-watcher", "explain-error", "weekly-review"} <= names
+    assert {"images", "morning-briefing", "tutor"} <= {item.name for item in loaded.entries if item.featured}
     for item in loaded.entries:
         if not item.available:
             continue
@@ -162,6 +163,14 @@ def test_optional_marketplace_metadata_is_backward_compatible_and_searchable():
     assert loaded.search("image generation")
 
 
+def test_featured_metadata_is_backward_compatible_and_strict():
+    loaded = catalog.parse_index({"schema": 1, "extensions": [entry(featured=True), entry(name="legacy")]}, INDEX_URL)
+    featured, legacy = loaded.entries
+    assert featured.featured is True
+    assert featured.as_dict()["featured"] is True
+    assert legacy.featured is False
+
+
 def test_legacy_catalog_entries_default_optional_metadata_to_empty():
     loaded = catalog.parse_index({"schema": 1, "extensions": [entry()]}, INDEX_URL)
     [item] = loaded.entries
@@ -185,6 +194,7 @@ def test_legacy_catalog_entries_default_optional_metadata_to_empty():
     ({"license": 2}, "license"),
     ({"min_kova": "not a version!"}, "min_kova"),
     ({"status": "beta"}, "status"),
+    ({"featured": "yes"}, "featured"),
 ])
 def test_invalid_entries_are_skipped_with_a_reason(bad, reason):
     loaded = catalog.parse_index({"extensions": [{**entry(), **bad}, entry(name="good")]}, INDEX_URL)
