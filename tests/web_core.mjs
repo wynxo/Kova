@@ -133,7 +133,7 @@ const sandbox = {
       '/extensions/plugins': [{name: 'notes', version: '1.2.0', enabled: false, description: 'Notes helpers', author: 'Kova', source: 'catalog:notes', mcp: [], skills: [], commands: [], permissions: []}],
       '/extensions/skills': [],
       '/extensions/catalog': {source: 'bundled', bundled: true, warning: null, entries: [
-        {name: 'image-tools', kind: 'plugin', version: '0.1.0', featured: true, description: 'Generate images with a configured backend.',
+        {name: 'image-tools', kind: 'plugin', version: '0.1.0', featured: true, added_at: '2026-11-27', description: 'Generate images with a configured backend.',
          author: 'Kova', tags: ['images'], permissions: ['Uses the configured image backend.'],
          capabilities: ['ComfyUI image backend'], dependencies: ['ComfyUI API proxy'],
          network: ['http://127.0.0.1:8188'], license: 'MIT', repository: 'https://example.test/image-tools',
@@ -143,7 +143,10 @@ const sandbox = {
         {name: 'explain-error', kind: 'skill', version: '0.1.0', description: 'Explain an error and suggest a next step.',
          author: 'Kova', tags: ['debugging'], permissions: ['Instructions only.'],
          status: 'available', source: {url: 'bundled:skills/explain-error.md'}},
-        {name: 'tutor', kind: 'bot', version: '0.1.0', description: 'Teach a topic step by step.',
+        {name: 'weekly-review', kind: 'skill', version: '0.1.0', description: 'Review the week and choose priorities.',
+         author: 'Kova', tags: ['planning'], permissions: ['Instructions only.'],
+         status: 'available', source: {url: 'bundled:skills/weekly-review.md'}},
+        {name: 'tutor', kind: 'bot', version: '0.1.0', added_at: '2026-11-27', description: 'Teach a topic step by step.',
          author: 'Kova', tags: ['learning'], permissions: ['Uses web search and memory.'],
          status: 'available', source: {url: 'bundled:bots/tutor'}},
       ]},
@@ -1529,6 +1532,7 @@ assert.ok(extensionDialog, 'the dedicated marketplace dialog opens');
 assert.ok(extensionDialog.textContent.includes('image-tools'));
 assert.ok(extensionDialog.textContent.includes('explain-error'));
 assert.ok(extensionDialog.textContent.includes('tutor'));
+assert.ok(extensionDialog.textContent.includes('weekly-review'));
 assert.ok(extensionDialog.textContent.includes('ComfyUI image backend'), 'entry details expose declared capabilities');
 assert.ok(extensionDialog.textContent.includes('ComfyUI API proxy'), 'entry details expose dependencies');
 assert.ok(extensionDialog.textContent.includes('http://127.0.0.1:8188'), 'entry details expose network destinations');
@@ -1548,8 +1552,10 @@ assert.ok(sort, 'the marketplace exposes sorting');
 sort.value = 'name-asc'; sort.onchange();
 const sortedText = extensionDialog.textContent;
 assert.ok(sortedText.indexOf('Featured') < sortedText.indexOf('image-tools'), 'featured entries are grouped first');
-assert.ok(sortedText.indexOf('image-tools') < sortedText.indexOf('explain-error'), 'featured entries precede the Explore entries');
-assert.ok(sortedText.indexOf('explain-error') < sortedText.indexOf('tutor'), 'A–Z sorts entries within the Explore group');
+assert.ok(sortedText.indexOf('image-tools') < sortedText.indexOf('Recently added'), 'featured entries precede recently added');
+assert.ok(sortedText.indexOf('Recently added') < sortedText.indexOf('tutor'), 'recent entries are grouped second');
+assert.ok(sortedText.indexOf('tutor') < sortedText.indexOf('explain-error'), 'recent entries precede Explore');
+assert.ok(sortedText.indexOf('explain-error') < sortedText.indexOf('weekly-review'), 'A–Z sorts entries within Explore');
 sort.value = 'default'; sort.onchange();
 const categoryButtons = buttons(extensionDialog);
 const skillsFilter = categoryButtons.find(button => button.textContent === 'Skills');
