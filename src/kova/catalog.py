@@ -33,6 +33,7 @@ import os
 import re
 import shutil
 import stat
+from datetime import date
 import tarfile
 import tempfile
 import tomllib
@@ -120,6 +121,7 @@ class Entry:
     status: str = "available"
     issue: int | None = None
     featured: bool = False
+    added_at: str = ""
 
     @property
     def available(self) -> bool:
@@ -134,7 +136,8 @@ class Entry:
                 "network": list(self.network), "license": self.license,
                 "repository": self.repository, "min_kova": self.min_kova,
                 "max_kova": self.max_kova, "data_handling": self.data_handling,
-                "changelog": self.changelog, "status": self.status, "featured": self.featured, "issue": self.issue}
+                "changelog": self.changelog, "status": self.status, "featured": self.featured,
+                "added_at": self.added_at, "issue": self.issue}
 
     def matches(self, query: str) -> bool:
         words = query.casefold().split()
@@ -214,6 +217,14 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
     featured = raw.get("featured", False)
     if not isinstance(featured, bool):
         raise CatalogError(f"{name}: featured must be true or false")
+    added_at = _text(raw, "added_at")
+    if added_at:
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", added_at):
+            raise CatalogError(f"{name}: added_at must be an ISO date (YYYY-MM-DD)")
+        try:
+            date.fromisoformat(added_at)
+        except ValueError:
+            raise CatalogError(f"{name}: added_at must be a real calendar date") from None
     issue = raw.get("issue")
     if issue is not None and not (isinstance(issue, int) and not isinstance(issue, bool)):
         raise CatalogError(f"{name}: issue must be a number")
@@ -229,7 +240,7 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
                  license=_text(raw, "license"), repository=_text(raw, "repository"),
                  min_kova=min_kova, max_kova=max_kova,
                  data_handling=_text(raw, "data_handling"), changelog=_text(raw, "changelog"),
-                 status=status, featured=featured, issue=issue)
+                 status=status, featured=featured, added_at=added_at, issue=issue)
 
 
 def parse_index(data: object, source: str, *, kinds: tuple[str, ...] = KINDS) -> Catalog:
