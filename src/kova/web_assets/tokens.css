@@ -25,9 +25,9 @@
   --motion-slow: 280ms;
   --motion-trace-pulse: 1600ms;
   --motion-bot-blink: 6000ms;
+  --motion-ease-linear: cubic-bezier(0, 0, 1, 1);
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --motion-ease-linear: cubic-bezier(0, 0, 1, 1);
   --type-size-body: 14px;
   --type-size-body-comfortable: 16px;
   --type-size-label: 12px;
