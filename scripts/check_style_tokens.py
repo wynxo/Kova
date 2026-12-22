@@ -79,6 +79,39 @@ def _normalise(value: str) -> str:
     return " ".join(value.strip().split())
 
 
+def _without_css_variables(value: str) -> str:
+    """Remove token references but retain fallbacks, which must also be tokenized."""
+    output = []
+    cursor = 0
+    while True:
+        start = value.find("var(", cursor)
+        if start < 0:
+            output.append(value[cursor:])
+            break
+        output.append(value[cursor:start])
+        index = start + 4
+        depth = 1
+        comma = None
+        while index < len(value) and depth:
+            char = value[index]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            elif char == "," and depth == 1 and comma is None:
+                comma = index
+            index += 1
+        if depth:
+            output.append(value[start:])
+            break
+        if comma is not None:
+            output.append(value[comma + 1:index - 1])
+        else:
+            output.append(" ")
+        cursor = index
+    return "".join(output)
+
+
 def _mask_comments(css: str) -> str:
     """Replace comment characters with spaces while preserving every newline."""
     return COMMENT.sub(lambda match: re.sub(r"[^\n]", " ", match.group(0)), css)
@@ -101,13 +134,14 @@ def scan_stylesheet(css: str, path: str) -> list[dict[str, Any]]:
     for match in DECLARATION.finditer(clean):
         prop = match.group(1).lower()
         value = _normalise(match.group(2))
+        inspect_value = _without_css_variables(value)
         kind = None
-        if COLOUR_PROPERTIES.fullmatch(prop) and COLOUR_LITERAL.search(value):
+        if COLOUR_PROPERTIES.fullmatch(prop) and COLOUR_LITERAL.search(inspect_value):
             kind = "color"
-        elif SPACING_PROPERTIES.fullmatch(prop) and _nonzero_dimension(value):
+        elif SPACING_PROPERTIES.fullmatch(prop) and _nonzero_dimension(inspect_value):
             kind = "spacing"
         elif MOTION_PROPERTIES.fullmatch(prop) and (
-            _nonzero_duration(value) or EASING.search(value)
+            _nonzero_duration(inspect_value) or EASING.search(inspect_value)
         ):
             kind = "motion"
         if kind is not None:
