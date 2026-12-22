@@ -27,7 +27,7 @@
       '<button type="button" class="workbench-nav-row" data-workbench-action="chat">' +
         '<span class="icon i-message-square" aria-hidden="true"></span><span>Chat</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="images">' +
-        '<span class="icon i-image" aria-hidden="true"></span><span>Images</span></button>' +
+        '<span class="icon i-folder" aria-hidden="true"></span><span>Images</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="bots">' +
         '<span class="icon i-brain" aria-hidden="true"></span><span>Bots</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="plugins">' +

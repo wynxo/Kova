@@ -3,15 +3,15 @@
   'use strict';
   const API = '/extensions';
   const categories = {
-    'image-generation': ['Image generation', 'image'],
-    'image-editing': ['Image editing', 'crop'],
-    'model-providers': ['Model providers', 'cpu'],
-    'tools-integrations': ['Tools & integrations', 'plug'],
-    'productivity-automation': ['Productivity', 'calendar-clock'],
-    'developer-tools': ['Developer tools', 'code'],
-    'skills-workflows': ['Skills & workflows', 'workflow'],
-    'ui-extensions': ['Workspace extensions', 'panels-top-left'],
-    other: ['Other', 'shapes'],
+    'image-generation': ['Image generation', 'lightbulb'],
+    'image-editing': ['Image editing', 'pencil'],
+    'model-providers': ['Model providers', 'globe'],
+    'tools-integrations': ['Tools & integrations', 'puzzle'],
+    'productivity-automation': ['Productivity', 'bell'],
+    'developer-tools': ['Developer tools', 'square-terminal'],
+    'skills-workflows': ['Skills & workflows', 'brain'],
+    'ui-extensions': ['Workspace extensions', 'square'],
+    other: ['Other', 'compass'],
   };
   const hosting = {local: 'Runs locally', hosted: 'Hosted service', configurable: 'Depends on configuration'};
   const make = (tag, cls, value) => {
@@ -79,7 +79,7 @@
 
     const masthead = make('header', 'plugins-masthead');
     const mastheadCopy = make('div', 'plugins-masthead-copy');
-    mastheadCopy.append(make('p', 'plugins-eyebrow', 'KOVA EXTENSIONS'));
+    mastheadCopy.append(make('p', 'plugins-eyebrow', 'DISCOVER CAPABILITIES'));
     mastheadCopy.append(make('h1', '', 'Plugins'));
     mastheadCopy.append(make('p', 'plugins-lede', 'Add tools, workflows and creative capabilities to Kova.'));
     const reload = button('Refresh', 'btn quiet small', () => void load());
