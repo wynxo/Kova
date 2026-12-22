@@ -914,6 +914,30 @@ def test_workbench_layout_preview(chromium, kova):
                     "() => document.documentElement.scrollWidth > window.innerWidth")
                 assert not horizontal_overflow, f"Workbench overflows horizontally at {label} width"
 
+            # Plugins is a directory with a persistent details pane, not a card wall.
+            if width >= 1100:
+                page.locator('#workbench-nav [data-workbench-action="plugins"]').click()
+                plugins = page.locator("#plugins-workspace")
+                expect(plugins).to_be_visible()
+                expect(plugins.locator(".plugins-entry-list").first).to_be_visible(timeout=10_000)
+                entries = plugins.locator(".plugins-entry")
+                expect(entries).not_to_have_count(0)
+                selected_entry = plugins.get_by_role("button", name="View images")
+                expect(selected_entry).to_be_visible()
+                selected_entry.click()
+                expect(plugins.locator(".plugins-detail")).to_be_visible()
+                expect(plugins.locator(".plugins-detail-head h2")).to_have_text("images")
+                assert "has-selection" in (plugins.locator(".plugins-page-body").get_attribute("class") or "")
+                assert plugins.locator(".plugins-entry-list").is_visible()
+                raw = page.screenshot(full_page=False, animations="disabled", caret="hide")
+                with Image.open(BytesIO(raw)) as png:
+                    clean = png.convert("RGB")
+                    clean.info.clear()
+                    clean.save(output / "workbench-plugins-directory.png", format="PNG", optimize=True)
+                plugins.locator(".plugins-back").click()
+                expect(plugins.locator(".plugins-detail")).to_be_hidden()
+                expect(plugins.locator(".plugins-entry-list").first).to_be_visible()
+
             # The Bots shortcut switches the actual app surface; it is not a mock control.
             if width <= 720:
                 page.locator("#menu").click()
