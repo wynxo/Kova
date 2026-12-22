@@ -152,7 +152,12 @@ body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !impo
     grid-template-columns:minmax(0,1fr);
     grid-template-areas:"details" "list";
   }
-  .plugins-detail { grid-area:details; position:static; max-height:none; }
+  .plugins-detail {
+    grid-area:details;
+    position:static;
+    max-height:none;
+    scroll-margin-block-start:calc(var(--space-12) * 4 + var(--space-4));
+  }
   .plugins-content { grid-area:list; }
 }
 @media (max-width:1000px) {
