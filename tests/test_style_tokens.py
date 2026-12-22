@@ -53,6 +53,20 @@ def test_generated_token_stylesheet_is_not_linted():
     assert style_tokens.scan_stylesheet(css, "src/kova/web_assets/tokens.css") == []
 
 
+def test_literal_fallbacks_inside_var_calls_are_still_checked():
+    css = (
+        ".card { padding: var(--space-3, 12px); "
+        "color: var(--fg-default, #fff); "
+        "transition: opacity var(--motion-fast, 120ms) ease; }"
+    )
+    findings = style_tokens.scan_stylesheet(css, "src/kova/web_assets/card.css")
+    assert [(item["kind"], item["property"]) for item in findings] == [
+        ("spacing", "padding"),
+        ("color", "color"),
+        ("motion", "transition"),
+    ]
+
+
 def test_allowlist_is_exact_counted_and_reports_new_occurrences(tmp_path):
     css_root = tmp_path / "src" / "kova" / "web_assets"
     css_root.mkdir(parents=True)
