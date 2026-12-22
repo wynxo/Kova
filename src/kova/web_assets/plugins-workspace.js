@@ -472,6 +472,7 @@
       }
       const allEntries = data.catalog.entries || [];
       renderCategories(allEntries);
+      renderCategories(allEntries);
       const entries = filteredEntries();
       const selectedEntry = selected && allEntries.find(entry => entry.name === selected);
       if (selectedEntry) {
@@ -606,6 +607,11 @@
       tabButtons[next].click();
       tabButtons[next].focus();
     });
+    const workspaceNav = document.getElementById('workbench-nav');
+    workspaceNav?.addEventListener('click', event => {
+      const item = event.target.closest('[data-workbench-action]');
+      if (item && item.dataset.workbenchAction !== 'plugins') closeWorkspace();
+    }, true);
     document.getElementById('new-chat')?.addEventListener('click', closeWorkspace);
     document.getElementById('chat-list')?.addEventListener('click', closeWorkspace);
 

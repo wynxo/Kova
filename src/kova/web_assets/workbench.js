@@ -25,13 +25,11 @@
     nav.innerHTML =
       '<p class="workbench-sidebar-label">Workspace</p>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="images">' +
-        '<span class="icon i-folder" aria-hidden="true"></span><span>Images</span></button>' +
+        '<span class="icon i-image" aria-hidden="true"></span><span>Images</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="bots">' +
         '<span class="icon i-brain" aria-hidden="true"></span><span>Bots</span></button>' +
-      '<button type="button" class="workbench-nav-row" data-workbench-action="extensions">' +
-        '<span class="icon i-puzzle" aria-hidden="true"></span><span>Extensions</span></button>' +
-      '<button type="button" class="workbench-nav-row" data-workbench-action="marketplace">' +
-        '<span class="icon i-puzzle" aria-hidden="true"></span><span>Marketplace</span></button>' +
+      '<button type="button" class="workbench-nav-row" data-workbench-action="plugins">' +
+        '<span class="icon i-puzzle" aria-hidden="true"></span><span>Plugins</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="models">' +
         '<span class="icon i-settings" aria-hidden="true"></span><span>Models</span></button>';
     search.insertAdjacentElement('afterend', nav);
@@ -66,8 +64,7 @@
       }
       const target = {
         images: 'open-images-workspace',
-        extensions: 'open-extensions',
-        marketplace: 'open-marketplace',
+        plugins: 'open-marketplace',
         models: 'open-model-settings',
       }[action];
       if (target) document.getElementById(target)?.click();
