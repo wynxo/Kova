@@ -27,7 +27,7 @@ kova skills rm explain-error
 
 In the desktop and web app, the **Plugin marketplace** separates discovery from management:
 
-- **Marketplace**: browse all catalog plugins, skills and bots together; search across names, descriptions, authors and tags; filter by extension type; inspect the declared permissions and source; then review a checksum-verified preview before confirming installation or update.
+- **Marketplace**: browse all catalog plugins, skills and bots together, with curated Featured entries at the top; search across names, descriptions, authors and tags; filter by extension type; inspect the declared permissions and source; then review a checksum-verified preview before confirming installation or update.
 - **Installed**: manage enabled plugins and every skill with its origin. Disable or remove plugins here; edit or delete skills that are not owned by a plugin.
 - **Themes**: browse and preview visual themes.
 
