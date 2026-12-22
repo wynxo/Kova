@@ -189,7 +189,7 @@ body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !impo
 .plugins-card-grid,
 .plugins-installed-grid {
   display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--space-13) * 4)),1fr));
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--space-12) * 4)),1fr));
   gap:var(--space-3);
 }
 .plugins-card {
@@ -315,7 +315,7 @@ body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !impo
   .plugins-workspace { padding:var(--space-4); }
   .plugins-toolbar { align-items:stretch; flex-direction:column; }
   .plugins-sort { width:100%; }
-  .plugins-card-grid,.plugins-installed-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--space-13) * 3)),1fr)); }
+  .plugins-card-grid,.plugins-installed-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--space-12) * 3)),1fr)); }
   .plugins-detail-section { grid-template-columns:1fr; gap:var(--space-2); }
 }
 @media (max-width:420px) {

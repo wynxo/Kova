@@ -24,6 +24,8 @@
     nav.setAttribute('aria-label', 'Workspace');
     nav.innerHTML =
       '<p class="workbench-sidebar-label">Workspace</p>' +
+      '<button type="button" class="workbench-nav-row" data-workbench-action="chat">' +
+        '<span class="icon i-message-square" aria-hidden="true"></span><span>Chat</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="images">' +
         '<span class="icon i-image" aria-hidden="true"></span><span>Images</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="bots">' +
@@ -57,6 +59,10 @@
       const button = event.target.closest('[data-workbench-action]');
       if (!button) return;
       const action = button.dataset.workbenchAction;
+      if (action === 'chat') {
+        document.getElementById('new-chat')?.click();
+        return;
+      }
       if (action === 'bots') {
         document.getElementById('app-switch')?.click();
         document.querySelector('#app-menu [data-app="bots"]')?.click();

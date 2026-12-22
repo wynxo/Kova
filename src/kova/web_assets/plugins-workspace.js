@@ -69,7 +69,6 @@
   function start() {
     const main = document.querySelector('main');
     const sidebar = document.getElementById('sidebar');
-    const searchAnchor = sidebar && sidebar.querySelector('.search');
     if (!main || !sidebar) return null;
 
     const root = make('section', 'plugins-workspace');
@@ -549,49 +548,6 @@
       document.body.classList.remove('plugins-workspace-open');
       sidebar.querySelector('[data-workbench-action="plugins"]')?.removeAttribute('aria-current');
     }
-    function ensureNav() {
-      let nav = document.getElementById('workbench-nav');
-      if (!nav && searchAnchor) {
-        nav = make('nav', 'workbench-nav');
-        nav.id = 'workbench-nav';
-        nav.setAttribute('aria-label', 'Workspace');
-        searchAnchor.insertAdjacentElement('afterend', nav);
-      }
-      if (!nav) return;
-      if (!sidebar.querySelector('.workbench-history-label') && document.getElementById('chat-list')) {
-        const label = make('p', 'workbench-sidebar-label workbench-history-label', 'Your chats');
-        document.getElementById('chat-list').insertAdjacentElement('beforebegin', label);
-      }
-      nav.replaceChildren();
-      nav.append(make('p', 'workbench-sidebar-label', 'Workspace'));
-      for (const [action, title, glyph] of [
-        ['chat', 'Chat', 'message-square'],
-        ['images', 'Images', 'image'],
-        ['bots', 'Bots', 'brain'],
-        ['plugins', 'Plugins', 'puzzle'],
-        ['models', 'Models', 'settings'],
-      ]) {
-        const item = button(title, 'workbench-nav-row', () => {
-          if (action === 'plugins') openWorkspace('discover');
-          else {
-            closeWorkspace();
-            if (action === 'chat') document.getElementById('new-chat')?.click();
-            else if (action === 'bots') {
-              document.getElementById('app-switch')?.click();
-              document.querySelector('#app-menu [data-app="bots"]')?.click();
-            } else {
-              const target = {images: 'open-images-workspace', models: 'open-model-settings'}[action];
-              if (target) document.getElementById(target)?.click();
-            }
-          }
-        });
-        item.dataset.workbenchAction = action;
-        item.append(make('span', 'icon i-' + glyph));
-        nav.append(item);
-      }
-    }
-
-    ensureNav();
     const discoverLauncher = document.getElementById('open-marketplace');
     const installedLauncher = document.getElementById('open-extensions');
     if (discoverLauncher) discoverLauncher.onclick = () => openWorkspace('discover');
