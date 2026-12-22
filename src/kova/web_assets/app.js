@@ -3690,6 +3690,25 @@
       button.onclick = () => { filterKind = key; for (const [value, item] of Object.entries(filterButtons)) item.setAttribute('aria-pressed', String(value === key)); render(); };
       filterButtons[key] = button; filters.append(button);
     }
+    const categoryFilter = el('select', 'ext-sort'); categoryFilter.setAttribute('aria-label', 'Filter marketplace by category');
+    const categoryOptions = [
+      ['all', 'All categories'],
+      ['image-generation', 'Image generation'],
+      ['image-editing', 'Image editing'],
+      ['model-providers', 'Model providers'],
+      ['tools-integrations', 'Tools & integrations'],
+      ['productivity-automation', 'Productivity & automation'],
+      ['developer-tools', 'Developer tools'],
+      ['skills-workflows', 'Skills & workflows'],
+      ['ui-extensions', 'UI extensions'],
+      ['other', 'Other'],
+      ['uncategorized', 'Uncategorized'],
+    ];
+    for (const [value, label] of categoryOptions) {
+      const option = el('option', '', label); option.value = value; categoryFilter.append(option);
+    }
+    categoryFilter.onchange = () => render();
+    filters.append(categoryFilter);
     const sort = el('select', 'ext-sort'); sort.setAttribute('aria-label', 'Sort marketplace');
     for (const [value, label] of [['default', 'Catalog order'], ['name-asc', 'Name A–Z'], ['name-desc', 'Name Z–A'], ['kind', 'Type']]) {
       const option = el('option', '', label); option.value = value; sort.append(option);
@@ -3836,6 +3855,18 @@
       const item = el('section', 'panel-item'), text = el('div'), actions = el('div', 'mcp-actions');
       text.append(el('strong', '', `${entry.name} ${entry.version}`));
       text.append(el('p', 'panel-meta', `${entry.kind[0].toUpperCase()}${entry.kind.slice(1)} · ${entry.status === 'available' ? 'Available' : 'Coming soon'}`));
+      const categoryLabels = {
+        'image-generation': 'Image generation', 'image-editing': 'Image editing',
+        'model-providers': 'Model providers', 'tools-integrations': 'Tools & integrations',
+        'productivity-automation': 'Productivity & automation', 'developer-tools': 'Developer tools',
+        'skills-workflows': 'Skills & workflows', 'ui-extensions': 'UI extensions', other: 'Other',
+      };
+      const hostingLabels = {local: 'Local', hosted: 'Hosted', configurable: 'Endpoint configurable'};
+      const classification = [
+        categoryLabels[entry.category] || (entry.category || ''),
+        hostingLabels[entry.hosting] || '',
+      ].filter(Boolean);
+      if (classification.length) text.append(el('p', 'panel-meta', classification.join(' · ')));
       if (entry.description) text.append(el('p', '', entry.description));
       text.append(el('p', 'panel-meta', [entry.author ? `by ${entry.author}` : '', entry.tags.join(', ')].filter(Boolean).join(' · ')));
       section(text, 'What it may do', entry.permissions);
@@ -3911,7 +3942,7 @@
         return;
       }
       list.replaceChildren();
-      const filtered = search.value.trim() !== '';
+      const filtered = search.value.trim() !== '' || filterKind !== 'all' || categoryFilter.value !== 'all';
       if (tab === 'installed') {
         const shownPlugins = data.plugins.filter(plugin => matches(plugin.name, plugin.description));
         const shownSkills = data.skills.filter(skill => matches(skill.name, skill.description, skill.origin, skill.plugin));
@@ -3923,7 +3954,10 @@
       }
       if (!data.catalog) { list.append(el('p', 'panel-empty', 'Loading the marketplace…')); return; }
       const entries = data.catalog.entries.filter(entry => (filterKind === 'all' || entry.kind === filterKind)
-        && matches(entry.name, entry.description, entry.tags, entry.author, entry.capabilities, entry.dependencies, entry.license, entry.data_handling));
+        && (categoryFilter.value === 'all'
+          || (categoryFilter.value === 'uncategorized' ? !entry.category : entry.category === categoryFilter.value))
+        && matches(entry.name, entry.description, entry.tags, entry.author, entry.capabilities, entry.dependencies,
+          entry.license, entry.data_handling, entry.category, entry.hosting));
       if (sort.value === 'name-asc') entries.sort((a, b) => a.name.localeCompare(b.name));
       else if (sort.value === 'name-desc') entries.sort((a, b) => b.name.localeCompare(a.name));
       else if (sort.value === 'kind') entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
