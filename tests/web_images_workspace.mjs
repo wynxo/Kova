@@ -42,7 +42,7 @@ let deferFirstGenerate = true;
 let releaseGenerate = null;
 const status = {
   engine: {ready: true, source: 'server', help: null},
-  backend: {id: 'openai-compatible', label: 'Configured image server', remote: true,
+  backend: {id: 'openai-compatible', label: 'Configured image server', remote: true, uses_local_model: false,
     capabilities: {seed: false, steps: false, negative_prompt: false, image_editing: false, progress: false, cancellation: false}},
   active: null,
   recommended: null,
@@ -147,7 +147,7 @@ assert.equal(panel.node.textContent.includes('undefined'), false, 'status refres
 
 // Switch the same workspace to the local engine and exercise its extra fields.
 status.engine = {ready: true, source: 'managed', help: null};
-status.backend = {id: 'stable-diffusion.cpp', label: 'Local stable-diffusion.cpp', remote: false,
+status.backend = {id: 'stable-diffusion.cpp', label: 'Local stable-diffusion.cpp', remote: false, uses_local_model: true,
   capabilities: {seed: true, steps: true, negative_prompt: true, image_editing: false, progress: false, cancellation: false}};
 status.active = 'sd15';
 status.recommended = 'sd15';
