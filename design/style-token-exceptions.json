@@ -155,6 +155,20 @@
       "value": "0 .1em",
       "count": 1,
       "reason": "This small inline padding is font-relative inside a settings label; a fixed grid token would change the optical inset at different text sizes."
+    },
+    {
+      "path": "src/kova/web_assets/markdown.css",
+      "property": "animation",
+      "value": "pulse 1s ease-in-out infinite",
+      "count": 1,
+      "reason": "The markdown task pulse is a continuous attention cue aligned to its local keyframes, not a transient interface transition."
+    },
+    {
+      "path": "src/kova/web_assets/tool-cards.css",
+      "property": "animation",
+      "value": "tool-card-breathe 1.2s var(--motion-ease-standard) infinite",
+      "count": 1,
+      "reason": "Tool-card breathing is a deliberately repeating activity indicator with a card-specific keyframe cadence."
     }
   ]
 }
