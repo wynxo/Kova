@@ -224,9 +224,15 @@ def audit(root: Path = ROOT, exceptions: list[dict[str, Any]] | None = None) -> 
     for key, exception in sorted(permitted.items()):
         actual = len(grouped.get(key, []))
         if actual < exception["count"]:
+            candidates = sorted({
+                item["value"] for item in findings
+                if item["path"] == exception["path"]
+                and item["property"] == exception["property"]
+            })
+            detail = f"; current declarations: {candidates!r}" if candidates else ""
             errors.append(
                 f"{exception['path']}: stale exception {exception['property']}={exception['value']} "
-                f"(allowed {exception['count']}, found {actual}); remove or update it"
+                f"(allowed {exception['count']}, found {actual}){detail}; remove or update it"
             )
     return errors
 
