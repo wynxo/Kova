@@ -133,20 +133,23 @@ const sandbox = {
       '/extensions/plugins': [{name: 'notes', version: '1.2.0', enabled: false, description: 'Notes helpers', author: 'Kova', source: 'catalog:notes', mcp: [], skills: [], commands: [], permissions: []}],
       '/extensions/skills': [],
       '/extensions/catalog': {source: 'bundled', bundled: true, warning: null, entries: [
-        {name: 'image-tools', kind: 'plugin', version: '0.1.0', featured: true, added_at: '2026-11-27', description: 'Generate images with a configured backend.',
+        {name: 'image-tools', kind: 'plugin', version: '0.1.0', featured: true, added_at: '2026-11-27', category: 'image-generation', hosting: 'configurable', description: 'Generate images with a configured backend.',
          author: 'Kova', tags: ['images'], permissions: ['Uses the configured image backend.'],
          capabilities: ['ComfyUI image backend'], dependencies: ['ComfyUI API proxy'],
          network: ['http://127.0.0.1:8188'], license: 'MIT', repository: 'https://example.test/image-tools',
          homepage: 'https://homepage.example.test', min_kova: '0.5.0', max_kova: '1.x',
          data_handling: 'Prompts and images stay on the configured local server.',
          changelog: 'Initial release.', status: 'available', source: {url: 'bundled:plugins/images'}},
+        {name: 'clipboard', kind: 'plugin', version: '0.1.0', category: 'tools-integrations', hosting: 'local', description: 'Read or write clipboard text locally.',
+         author: 'Kova', tags: ['clipboard'], permissions: ['Local clipboard access.'],
+         status: 'available', source: {url: 'bundled:plugins/clipboard'}},
         {name: 'explain-error', kind: 'skill', version: '0.1.0', description: 'Explain an error and suggest a next step.',
          author: 'Kova', tags: ['debugging'], permissions: ['Instructions only.'],
          status: 'available', source: {url: 'bundled:skills/explain-error.md'}},
         {name: 'weekly-review', kind: 'skill', version: '0.1.0', description: 'Review the week and choose priorities.',
          author: 'Kova', tags: ['planning'], permissions: ['Instructions only.'],
          status: 'available', source: {url: 'bundled:skills/weekly-review.md'}},
-        {name: 'tutor', kind: 'bot', version: '0.1.0', added_at: '2026-11-27', description: 'Teach a topic step by step.',
+        {name: 'tutor', kind: 'bot', version: '0.1.0', added_at: '2026-11-27', category: 'skills-workflows', hosting: 'configurable', description: 'Teach a topic step by step.',
          author: 'Kova', tags: ['learning'], permissions: ['Uses web search and memory.'],
          status: 'available', source: {url: 'bundled:bots/tutor'}},
       ]},
@@ -1533,6 +1536,8 @@ assert.ok(extensionDialog.textContent.includes('image-tools'));
 assert.ok(extensionDialog.textContent.includes('explain-error'));
 assert.ok(extensionDialog.textContent.includes('tutor'));
 assert.ok(extensionDialog.textContent.includes('weekly-review'));
+assert.ok(extensionDialog.textContent.includes('Image generation'), 'cards show the marketplace category');
+assert.ok(extensionDialog.textContent.includes('Endpoint configurable'), 'cards disclose configurable deployment');
 assert.ok(extensionDialog.textContent.includes('ComfyUI image backend'), 'entry details expose declared capabilities');
 assert.ok(extensionDialog.textContent.includes('ComfyUI API proxy'), 'entry details expose dependencies');
 assert.ok(extensionDialog.textContent.includes('http://127.0.0.1:8188'), 'entry details expose network destinations');
@@ -1549,7 +1554,19 @@ const marketplaceSearch = walk(extensionDialog).find(node => node.tagName === 'i
 marketplaceSearch.value = 'ComfyUI image backend'; marketplaceSearch.oninput();
 assert.ok(extensionDialog.textContent.includes('image-tools'), 'search includes declared capabilities');
 assert.ok(!extensionDialog.textContent.includes('explain-error'), 'capability search filters unrelated entries');
+marketplaceSearch.value = 'image-generation'; marketplaceSearch.oninput();
+assert.ok(extensionDialog.textContent.includes('image-tools'), 'search includes the declared marketplace category');
 marketplaceSearch.value = ''; marketplaceSearch.oninput();
+const categoryFilter = walk(extensionDialog).find(node => node.tagName === 'select' && node.getAttribute('aria-label') === 'Filter marketplace by category');
+assert.ok(categoryFilter, 'the marketplace exposes category filtering');
+categoryFilter.value = 'image-generation'; categoryFilter.onchange();
+assert.ok(extensionDialog.textContent.includes('image-tools'));
+assert.ok(!extensionDialog.textContent.includes('clipboard'), 'image category hides unrelated extensions');
+categoryFilter.value = 'tools-integrations'; categoryFilter.onchange();
+assert.ok(extensionDialog.textContent.includes('clipboard'), 'tools category finds local integrations');
+assert.ok(extensionDialog.textContent.includes('Local'), 'local deployment is disclosed');
+assert.ok(!extensionDialog.textContent.includes('image-tools'));
+categoryFilter.value = 'all'; categoryFilter.onchange();
 const sort = walk(extensionDialog).find(node => node.tagName === 'select' && node.getAttribute('aria-label') === 'Sort marketplace');
 assert.ok(sort, 'the marketplace exposes sorting');
 sort.value = 'name-asc'; sort.onchange();
