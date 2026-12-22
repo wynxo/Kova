@@ -3862,7 +3862,7 @@
           detail.append(el('p', 'ext-label', label), el('p', 'panel-meta', value));
         }
       }
-      if (detail.childNodes.length > 1) text.append(detail);
+      if (detail.children.length > 1) text.append(detail);
 
       if (entry.status === 'available') text.append(el('p', 'panel-meta ext-code', `Source: ${entry.source.url}`));
       const button = el('button', 'btn quiet'); button.type = 'button';
