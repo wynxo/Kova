@@ -96,7 +96,7 @@ body.bot-chat .mode-top { display:none; }
 
 /* The message box: one rounded pill. */
 .composer {
-  border-radius:calc(var(--space-6) + var(--space-1)); border-color:var(--border-subtle); background:var(--bg-surface);
+  border-radius:calc(var(--radius-lg) + var(--space-4)); border-color:var(--border-subtle); background:var(--bg-surface);
   box-shadow:0 1px 2px color-mix(in srgb, var(--bg-overlay) 40%, transparent);
 }
 .composer:focus-within { border-color:var(--border-strong); }
@@ -139,7 +139,7 @@ body.app-bots #new-chat { display:none; }
 /* Messages: your words in a bubble on the right, Kova's answer as plain text.
    (Bubbles is the default message style now; Document and Compact remain.) */
 [data-message-style="bubbles"] .messages .message.user .message-body {
-  padding:calc(var(--space-2) + var(--space-0-5)) calc(var(--space-4) + var(--space-0-5)); border-radius:22px; background:var(--bg-raised);
+  padding:calc(var(--space-2) + var(--space-0-5)) calc(var(--space-4) + var(--space-0-5)); border-radius:calc(var(--radius-lg) + var(--space-2) + var(--space-0-5)); background:var(--bg-raised);
 }
 /* Your bubble keeps to the right even on a phone, where the reading measure is
    wider than the screen, and its time sits under it on the same side. */
@@ -183,7 +183,7 @@ html[data-motion="full"] .bot-open:hover .character-eyes {
    with its own colour, the tail toward its face. Document and Compact stay plain. */
 [data-message-style="bubbles"] .messages .message.assistant.bot-reply > .message-body {
   width:fit-content; max-width:min(var(--type-measure-prose), 100%);
-  padding:calc(var(--space-2) + var(--space-0-5)) var(--space-4) !important; border-radius:20px 20px 20px 6px !important;
+  padding:calc(var(--space-2) + var(--space-0-5)) var(--space-4) !important; border-radius:var(--radius-lg) var(--radius-lg) var(--radius-lg) calc(var(--radius-sm) + var(--space-0-5)) !important;
   background:color-mix(in oklab, var(--chat-colour, var(--bg-raised)) 22%, var(--bg-raised)) !important;
 }
 
