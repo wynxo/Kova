@@ -11,6 +11,11 @@
   background:var(--bg-base);
 }
 .plugins-workspace[hidden] { display:none !important; }
+
+.plugins-workspace :is(button, input, select, a, [tabindex]):focus-visible {
+  outline:var(--space-0-5) solid var(--accent-default);
+  outline-offset:var(--space-0-5);
+}
 body.plugins-workspace-open main { display:flex; flex-direction:column; min-height:0; }
 body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !important; }
 .plugins-masthead,.plugins-tabs,.plugins-toolbar,.plugins-categories,.plugins-status,.plugins-page-body {

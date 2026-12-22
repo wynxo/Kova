@@ -921,7 +921,7 @@ def test_workbench_layout_preview(chromium, kova):
                 expect(plugins).to_be_visible()
                 expect(plugins.locator(".plugins-entry-list").first).to_be_visible(timeout=10_000)
                 entries = plugins.locator(".plugins-entry")
-                expect(entries).not_to_have_count(0)
+                expect(entries.first).to_be_visible(timeout=10_000)
                 selected_entry = plugins.get_by_role("button", name="View images")
                 expect(selected_entry).to_be_visible()
                 selected_entry.click()
