@@ -35,15 +35,17 @@ import stat
 import subprocess
 import time
 import zlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Literal, Protocol
 
 import httpx
 import psutil
 
 from kova import egress
+from kova.privacy import is_loopback_url
 from kova import engine_downloads as downloads
 from kova.config import Config
 from kova.engine_downloads import Artifact
@@ -878,60 +880,238 @@ async def _read_image_response(response: httpx.Response) -> bytes:
     return data
 
 
-async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str | None = None,
-                   seed: int | None = None, steps: int | None = None,
-                   negative: str | None = None) -> dict:
-    """Draw one picture and save it; returns its gallery row."""
-    text = _clean_prompt(prompt)
-    negative_text = _EXTRA_TAG.sub("", negative or "").strip()
-    if len(negative_text) > MAX_PROMPT:
-        raise ImageGenError(f"Keep the negative prompt under {MAX_PROMPT} characters.")
-    external = cfg.images_server.strip().rstrip("/")
-    if external:
-        if seed is not None or steps is not None or negative_text:
+@dataclass(frozen=True)
+class ImageBackendCapabilities:
+    """Features a selected image backend can truthfully provide."""
+
+    id: str
+    label: str
+    remote: bool
+    seed: bool
+    steps: bool
+    negative_prompt: bool
+    image_editing: bool
+    progress: bool
+    cancellation: bool
+
+    def as_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "remote": self.remote,
+            "capabilities": {
+                "seed": self.seed,
+                "steps": self.steps,
+                "negative_prompt": self.negative_prompt,
+                "image_editing": self.image_editing,
+                "progress": self.progress,
+                "cancellation": self.cancellation,
+            },
+        }
+
+
+@dataclass(frozen=True)
+class ImageGenerationRequest:
+    """Provider-neutral generation or edit request."""
+
+    prompt: str
+    size: str | None = None
+    seed: int | None = None
+    steps: int | None = None
+    negative_prompt: str | None = None
+    operation: Literal["generate", "edit"] = "generate"
+    source_image: bytes | None = None
+    request_id: str | None = None
+
+
+@dataclass(frozen=True)
+class ImageGenerationResult:
+    """A validated image plus provider-neutral metadata for the gallery."""
+
+    data: bytes
+    model: str
+    width: int
+    height: int
+    seed: int | None
+    steps: int | None
+
+
+ImageProgressCallback = Callable[[dict], Awaitable[None] | None]
+
+
+class ImageBackend(Protocol):
+    """Contract implemented by local, configured and future plugin backends."""
+
+    @property
+    def capabilities(self) -> ImageBackendCapabilities: ...
+
+    async def generate(self, request: ImageGenerationRequest, *,
+                       on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult: ...
+
+    async def edit(self, request: ImageGenerationRequest, *,
+                   on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult: ...
+
+    async def cancel(self, request_id: str) -> bool: ...
+
+
+async def _request_png(engine: ImageEngine, url: str, prompt: str,
+                       width: int, height: int) -> bytes:
+    """Run the common bounded OpenAI-compatible image request for either adapter."""
+    async with egress.AsyncClient(
+            transport=engine.transport,
+            timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=10)) as client:
+        async with client.stream("POST", url + "/v1/images/generations", json={
+                "prompt": prompt, "n": 1, "size": f"{width}x{height}",
+                "output_format": "png"}) as response:
+            return await _read_image_response(response)
+
+
+class LocalStableDiffusionBackend:
+    """Adapter for Kova-managed stable-diffusion.cpp or an explicitly selected local binary."""
+
+    def __init__(self, cfg: Config, engine: ImageEngine):
+        self.cfg = cfg
+        self.engine = engine
+
+    @property
+    def capabilities(self) -> ImageBackendCapabilities:
+        return ImageBackendCapabilities(
+            id="stable-diffusion.cpp",
+            label="Local stable-diffusion.cpp",
+            remote=False,
+            seed=True,
+            steps=True,
+            negative_prompt=True,
+            image_editing=False,
+            progress=False,
+            cancellation=False,
+        )
+
+    async def generate(self, request: ImageGenerationRequest, *,
+                       on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult:
+        if request.operation != "generate":
+            raise ImageGenError("The local image backend does not support image editing.")
+        if request.source_image is not None:
+            raise ImageGenError("The local image backend does not accept a reference image yet.")
+        if on_progress is not None:
+            raise ImageGenError("The local image backend does not report generation progress yet.")
+        seed = request.seed if request.seed is not None else secrets.randbelow(2 ** 31)
+        if not 0 <= int(seed) < 2 ** 31:
+            raise ImageGenError("The seed must be a whole number from 0 to 2147483647.")
+        model_id = active_model(self.cfg)
+        if model_id is None:
+            raise ImageGenError("Download an image model first: open Images and pick one.")
+        model = get_model(model_id)
+        width, height = parse_size(request.size or f"{model.size}x{model.size}", model.sizes)
+        if request.steps is not None and not 1 <= int(request.steps) <= 60:
+            raise ImageGenError("Steps must be from 1 to 60.")
+        extras: dict = {"seed": int(seed)}
+        if request.steps is not None:
+            extras["sample_params"] = {"sample_steps": int(request.steps)}
+        if request.negative_prompt:
+            extras["negative_prompt"] = request.negative_prompt
+        prompt = f"{request.prompt}<sd_cpp_extra_args>{json.dumps(extras)}</sd_cpp_extra_args>"
+        url = await self.engine.url_for(model_id)
+        data = await _request_png(self.engine, url, prompt, width, height)
+        return ImageGenerationResult(
+            data=data, model=model_id, width=width, height=height,
+            seed=int(seed), steps=int(request.steps) if request.steps is not None else None,
+        )
+
+    async def edit(self, request: ImageGenerationRequest, *,
+                   on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult:
+        raise ImageGenError("The local image backend does not support image editing yet.")
+
+    async def cancel(self, request_id: str) -> bool:
+        # Killing sd-server would affect later turns; do not pretend this is a
+        # per-request cancellation API. The caller can still cancel its task.
+        return False
+
+
+class OpenAICompatibleImageBackend:
+    """Adapter for the user-configured OpenAI-compatible image server."""
+
+    def __init__(self, url: str, engine: ImageEngine):
+        self.url = url
+        self.engine = engine
+
+    @property
+    def capabilities(self) -> ImageBackendCapabilities:
+        return ImageBackendCapabilities(
+            id="openai-compatible",
+            label="Configured image server",
+            remote=not is_loopback_url(self.url),
+            seed=False,
+            steps=False,
+            negative_prompt=False,
+            image_editing=False,
+            progress=False,
+            cancellation=False,
+        )
+
+    async def generate(self, request: ImageGenerationRequest, *,
+                       on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult:
+        if request.operation != "generate":
+            raise ImageGenError("The configured image server adapter does not support image editing.")
+        if request.source_image is not None:
+            raise ImageGenError("The configured image server adapter does not accept a reference image.")
+        if request.seed is not None or request.steps is not None or request.negative_prompt:
             raise ImageGenError(
                 "Seed, steps, and negative prompts are only supported by the local image engine. "
                 "Omit those options or switch back to local generation."
             )
-        width, height = parse_size(size, _SQUARE_LARGE + _SQUARE_SMALL)
-        url, model_label, body_prompt = external, "server", text
-        seed = None
-    else:
-        if seed is None:
-            seed = secrets.randbelow(2 ** 31)
-        if not 0 <= int(seed) < 2 ** 31:
-            raise ImageGenError("The seed must be a whole number from 0 to 2147483647.")
+        if on_progress is not None:
+            raise ImageGenError("The configured image server adapter does not report generation progress.")
+        width, height = parse_size(request.size, _SQUARE_LARGE + _SQUARE_SMALL)
+        data = await _request_png(self.engine, self.url, request.prompt, width, height)
+        return ImageGenerationResult(
+            data=data, model="server", width=width, height=height, seed=None, steps=None,
+        )
+
+    async def edit(self, request: ImageGenerationRequest, *,
+                   on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult:
+        raise ImageGenError("The configured image server adapter does not support image editing yet.")
+
+    async def cancel(self, request_id: str) -> bool:
+        # The OpenAI-compatible generation endpoint does not expose a verified
+        # cancellation route; closing the client stream is not proof the server
+        # stopped its work.
+        return False
+
+
+def select_backend(cfg: Config, engine: ImageEngine) -> ImageBackend:
+    """Select the configured backend without probing or changing any destination."""
+    url = cfg.images_server.strip().rstrip("/")
+    if url:
+        return OpenAICompatibleImageBackend(url, engine)
+    return LocalStableDiffusionBackend(cfg, engine)
+
+
+def backend_info(cfg: Config, engine: ImageEngine) -> dict:
+    """Return the active backend's explicit capability contract for clients."""
+    return select_backend(cfg, engine).capabilities.as_dict()
+
+
+async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str | None = None,
+                   seed: int | None = None, steps: int | None = None,
+                   negative: str | None = None) -> dict:
+    """Draw one picture with the selected backend and save its provider-neutral result."""
+    text = _clean_prompt(prompt)
+    negative_text = _EXTRA_TAG.sub("", negative or "").strip()
+    if len(negative_text) > MAX_PROMPT:
+        raise ImageGenError(f"Keep the negative prompt under {MAX_PROMPT} characters.")
+    request = ImageGenerationRequest(
+        prompt=text, size=size, seed=seed, steps=steps,
+        negative_prompt=negative_text or None,
+    )
+    backend = select_backend(cfg, engine)
     if engine.busy:
         raise ImageGenError("Kova is already drawing a picture. Wait for it to finish.")
     async with engine.lock:
         engine.busy = True
         started = time.monotonic()
         try:
-            if not external:
-                # The active model may have been removed while this generation
-                # waited for the engine lock. Resolve it only after acquiring
-                # the lock so queued work observes the post-removal state.
-                model_id = active_model(cfg)
-                if model_id is None:
-                    raise ImageGenError("Download an image model first: open Images and pick one.")
-                model = get_model(model_id)
-                width, height = parse_size(size or f"{model.size}x{model.size}", model.sizes)
-                if steps is not None and not 1 <= int(steps) <= 60:
-                    raise ImageGenError("Steps must be from 1 to 60.")
-                extras: dict = {"seed": int(seed)}
-                if steps is not None:
-                    extras["sample_params"] = {"sample_steps": int(steps)}
-                if negative_text:
-                    extras["negative_prompt"] = negative_text
-                body_prompt = f"{text}<sd_cpp_extra_args>{json.dumps(extras)}</sd_cpp_extra_args>"
-                model_label = model_id
-                url = await engine.url_for(model_label)
-            async with egress.AsyncClient(transport=engine.transport,
-                                          timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=10)) as client:
-                async with client.stream("POST", url + "/v1/images/generations", json={
-                        "prompt": body_prompt, "n": 1, "size": f"{width}x{height}",
-                        "output_format": "png"}) as response:
-                    data = await _read_image_response(response)
+            result = await backend.generate(request)
         except egress.LocalOnlyError as exc:
             raise ImageGenError(str(exc)) from None
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
@@ -940,12 +1120,12 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
             raise ImageGenError("The image engine did not answer. Try again; a first picture can take a while.") from None
         finally:
             engine.busy = False
-    meta = {"prompt": text, "negative": negative_text or None, "model": model_label,
-            "width": width, "height": height, "seed": int(seed) if seed is not None else None,
-            "steps": int(steps) if steps is not None and not external else None,
+    meta = {"prompt": text, "negative": negative_text or None, "model": result.model,
+            "width": result.width, "height": result.height, "seed": result.seed,
+            "steps": result.steps,
             "seconds": round(time.monotonic() - started, 1),
             "created": datetime.now().astimezone().isoformat(timespec="seconds")}
-    return await asyncio.to_thread(_save, cfg, data, meta)
+    return await asyncio.to_thread(_save, cfg, result.data, meta)
 
 
 # ---------------------------------------------------------------------------
