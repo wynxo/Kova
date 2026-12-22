@@ -502,6 +502,9 @@
       }
       if (!entries.length) catalogContent.append(make('div', 'plugins-empty',
         'No plugins found for “' + search.value.trim() + '”. Try another search or category.'));
+      if (selectedEntry && pageBody.clientWidth <= 860) {
+        detailContent.scrollIntoView({block:'nearest'});
+      }
       if (data.catalog.warning) setStatus(data.catalog.warning, 'warning');
     }
     async function load() {

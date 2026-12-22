@@ -76,7 +76,10 @@ body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !impo
 .plugins-status.is-warning { color:var(--status-warning); }
 .plugins-status:empty { display:none; }
 .plugins-page-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-5); flex:1 1 auto; min-height:0; align-items:start; }
-.plugins-page-body.has-selection { grid-template-columns:minmax(0,1.3fr) minmax(calc(var(--space-12) * 6),.7fr); }
+.plugins-page-body.has-selection {
+  grid-template-columns:minmax(0,1.3fr) minmax(calc(var(--space-12) * 6),.7fr);
+  grid-template-areas:"list details";
+}
 .plugins-content { display:flex; flex-direction:column; gap:var(--space-6); min-width:0; }
 .plugins-group { display:flex; flex-direction:column; gap:var(--space-2); min-width:0; }
 .plugins-group-head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-3); padding-bottom:var(--space-1); }
@@ -145,12 +148,20 @@ body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !impo
 .plugins-placeholder { color:var(--fg-muted); }
 .plugins-workspace button:disabled { opacity:.5; cursor:not-allowed; }
 @container plugins-directory (max-width:860px) {
-  .plugins-page-body.has-selection { grid-template-columns:minmax(0,1fr); }
-  .plugins-detail { position:static; max-height:none; }
+  .plugins-page-body.has-selection {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"details" "list";
+  }
+  .plugins-detail { grid-area:details; position:static; max-height:none; }
+  .plugins-content { grid-area:list; }
 }
 @media (max-width:1000px) {
-  .plugins-page-body.has-selection { grid-template-columns:minmax(0,1fr); }
-  .plugins-detail { position:static; max-height:none; }
+  .plugins-page-body.has-selection {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"details" "list";
+  }
+  .plugins-detail { grid-area:details; position:static; max-height:none; }
+  .plugins-content { grid-area:list; }
 }
 @media (max-width:760px) {
   .plugins-workspace { padding:var(--space-4); }
