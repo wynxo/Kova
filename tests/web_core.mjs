@@ -1588,6 +1588,7 @@ pluginsFilter.onclick();
 assert.ok(extensionDialog.textContent.includes('image-tools'));
 assert.ok(!extensionDialog.textContent.includes('explain-error'), 'the Plugins filter hides skills');
 const installedTab = categoryButtons.find(button => button.textContent === 'Installed');
+categoryFilter.value = 'image-generation';
 installedTab.onclick();
 assert.ok(extensionDialog.textContent.includes('notes'), 'Installed remains a separate manager');
 assert.equal(walk(extensionDialog).find(node => node.className === 'segmented ext-filters').hidden, true);
