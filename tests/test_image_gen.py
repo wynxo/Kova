@@ -497,6 +497,7 @@ def test_status_rates_every_model(http, monkeypatch):
     assert body["backend"]["capabilities"]["seed"] is True
     assert body["backend"]["capabilities"]["image_editing"] is False
 
+
 def test_image_backend_contract_reports_capabilities_without_probing_network(engine_home):
     cfg, _ = engine_home
     engine = image_gen.ImageEngine(cfg)
@@ -510,9 +511,11 @@ def test_image_backend_contract_reports_capabilities_without_probing_network(eng
     assert local.progress is False and local.cancellation is False
 
     cfg.images_server = "https://images.example"
-    configured = image_gen.select_backend(cfg, engine).capabilities
+    configured_backend = image_gen.select_backend(cfg, engine)
+    configured = configured_backend.capabilities
     assert configured.id == "openai-compatible"
     assert configured.remote is True
+    assert configured.uses_local_model is False
     assert configured.seed is False and configured.steps is False
     assert configured.negative_prompt is False and configured.image_editing is False
     assert configured.progress is False and configured.cancellation is False
@@ -520,19 +523,18 @@ def test_image_backend_contract_reports_capabilities_without_probing_network(eng
     cfg.images_server = "http://127.0.0.1:1234"
     loopback = image_gen.select_backend(cfg, engine).capabilities
     assert loopback.remote is False
+    assert loopback.uses_local_model is False
     assert loopback.id == "openai-compatible"
 
 
 def test_backends_explicitly_reject_unsupported_edit_progress_and_cancellation(engine_home):
     cfg, _ = engine_home
-    cfg.images_server = "https://images.example"
     requests = []
     engine = image_gen.ImageEngine(
         cfg, transport=httpx.MockTransport(lambda request: requests.append(request)
                                             or httpx.Response(200, json={"data": []})))
-    backend = image_gen.select_backend(cfg, engine)
 
-    async def run():
+    async def rejects_unimplemented_capabilities(backend):
         edit = image_gen.ImageGenerationRequest(
             prompt="edit this", operation="edit", source_image=b"reference")
         with pytest.raises(image_gen.ImageGenError, match="does not support image editing"):
@@ -544,7 +546,11 @@ def test_backends_explicitly_reject_unsupported_edit_progress_and_cancellation(e
             )
         assert await backend.cancel("request-1") is False
 
-    asyncio.run(run())
+    local_backend = image_gen.select_backend(cfg, engine)
+    asyncio.run(rejects_unimplemented_capabilities(local_backend))
+    cfg.images_server = "https://images.example"
+    configured_backend = image_gen.select_backend(cfg, engine)
+    asyncio.run(rejects_unimplemented_capabilities(configured_backend))
     assert requests == []
 
 
