@@ -192,7 +192,6 @@
 
     function syncDraw() {
       const usesLocalModel = backendUsesLocalModel();
-      const remote = backendIsRemote();
       const supportsSeed = backendSupports('seed', usesLocalModel);
       const supportsSteps = backendSupports('steps', usesLocalModel);
       const supportsNegative = backendSupports('negative_prompt', usesLocalModel);
