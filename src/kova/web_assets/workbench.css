@@ -643,7 +643,7 @@ html[data-shell="workbench"] .message.user {
 html[data-shell="workbench"] .message.user .message-body {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: 18px 18px 6px 18px;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
   background: var(--bg-raised);
 }
 html[data-shell="workbench"] .message.assistant > .message-label {
@@ -660,7 +660,7 @@ html[data-shell="workbench"] .message.assistant > .message-label .avatar {
 html[data-shell="workbench"] .message.assistant > .message-body > .markdown {
   max-width: min(72ch, 100%);
   font-size: var(--type-size-body-comfortable);
-  line-height: 1.68;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] .message.assistant > .message-body > :is(.tool-card, .approval-card, .plan-view, .changes-card, .agent-tree) {
   max-width: min(76ch, 100%);
@@ -696,8 +696,8 @@ html[data-shell="workbench"] #welcome-title {
   grid-area: title;
   max-width: 20ch;
   margin: 0;
-  font-size: clamp(2rem, 3vw, 2.5rem);
-  line-height: 1.08;
+  font-size: clamp(var(--type-size-heading), 3vw, var(--type-size-display));
+  line-height: var(--type-leading-tight);
   letter-spacing: -.04em;
   text-wrap: balance;
 }
@@ -706,7 +706,7 @@ html[data-shell="workbench"] #welcome-greeting {
   max-width: 48ch;
   margin: 0;
   font-size: var(--type-size-body-comfortable);
-  line-height: 1.65;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] .trace-legend {
   grid-area: legend;
@@ -719,9 +719,9 @@ html[data-shell="workbench"] .trace-legend {
   margin: 0;
   padding: var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--bg-overlay) 18%, transparent);
+  box-shadow: none;
 }
 html[data-shell="workbench"] .trace-legend::before {
   display: none;
@@ -730,7 +730,7 @@ html[data-shell="workbench"] .trace-legend li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  min-height: 3.75rem;
+  min-height: calc(var(--space-12) + var(--space-3));
   padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-6) + var(--space-2));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -750,7 +750,7 @@ html[data-shell="workbench"] .trace-legend li span {
   max-width: none;
   color: var(--fg-muted);
   font-size: var(--type-size-label);
-  line-height: 1.45;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] .welcome .starters {
   grid-area: starters;
@@ -792,15 +792,13 @@ html[data-shell="workbench"] .compose-wrap {
 html[data-shell="workbench"] .composer {
   padding: var(--space-1);
   border: 1px solid var(--border-strong);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  box-shadow: 0 14px 36px color-mix(in srgb, var(--bg-overlay) 28%, transparent);
+  box-shadow: none;
 }
 html[data-shell="workbench"] .composer:focus-within {
   border-color: var(--fg-muted);
-  box-shadow:
-    0 0 0 3px var(--accent-soft),
-    0 14px 36px color-mix(in srgb, var(--bg-overlay) 28%, transparent);
+  box-shadow: 0 0 0 var(--space-1) var(--accent-soft);
 }
 html[data-shell="workbench"] .compose-row {
   gap: var(--space-2);
@@ -809,7 +807,7 @@ html[data-shell="workbench"] .compose-row {
 html[data-shell="workbench"] #prompt {
   min-height: calc(var(--space-12) + var(--space-3));
   padding: var(--space-2) var(--space-2);
-  line-height: 1.55;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] :is(#send, #stop) {
   min-width: var(--space-10);
@@ -836,7 +834,7 @@ html[data-shell="workbench"] :is(#send, #stop) {
     padding: var(--space-3);
   }
   html[data-shell="workbench"] .trace-legend li {
-    min-height: 5rem;
+    min-height: calc(var(--space-12) + var(--space-8));
     padding: var(--space-3) var(--space-2) var(--space-2) calc(var(--space-5) + var(--space-2));
   }
   html[data-shell="workbench"] .trace-legend li::before {
@@ -875,7 +873,7 @@ html[data-shell="workbench"] :is(#send, #stop) {
     padding: var(--space-2);
   }
   html[data-shell="workbench"] .trace-legend li {
-    min-height: 4.5rem;
+    min-height: calc(var(--space-12) + var(--space-6));
     padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-5) + var(--space-1));
   }
   html[data-shell="workbench"] .trace-legend li::before {
@@ -884,7 +882,7 @@ html[data-shell="workbench"] :is(#send, #stop) {
   }
   html[data-shell="workbench"] .trace-legend li span {
     display: block !important;
-    font-size: 11px;
+    font-size: var(--type-size-label);
   }
   html[data-shell="workbench"] .welcome .starters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -903,7 +901,7 @@ html[data-shell="workbench"] :is(#send, #stop) {
   }
   html[data-shell="workbench"] .composer {
     padding: var(--space-0-5);
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
   }
   html[data-shell="workbench"] .compose-row {
     gap: var(--space-1);

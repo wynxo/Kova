@@ -64,3 +64,15 @@ def test_app_css_only_uses_generated_scale_tokens() -> None:
     used = set(SCALE_REFERENCE.findall(APP_CSS.read_text(encoding="utf-8")))
     assert used, "app.css should take its spacing from the token scale"
     assert used <= declared, f"app.css uses undefined tokens: {sorted(used - declared)}"
+
+
+def test_workbench_composition_uses_generated_scale_tokens() -> None:
+    """The Workbench composition layer must use the shared design scales."""
+    workbench = ROOT / "src" / "kova" / "web_assets" / "workbench.css"
+    source = workbench.read_text(encoding="utf-8")
+    composition = source.split("Composition pass:", 1)[-1]
+    declared = _declared(build.render_css(build.load_tokens()))
+    used = set(SCALE_REFERENCE.findall(composition))
+    assert used, "Workbench composition should use the shared scale tokens"
+    assert used <= declared, f"Workbench uses undefined tokens: {sorted(used - declared)}"
+    assert not re.search(r"border-radius:\s*[0-9.]+(?:px|rem)", composition), "Workbench composition hard-codes a radius; use a radius token"
