@@ -236,7 +236,8 @@ In CSS the semantic layer is resolved to theme-free custom properties, so a comp
 - Motion: `--motion-fast` (120ms) for hover/press, `--motion-base` (180ms) for popovers,
   `--motion-slow` (280ms) for view changes. `--motion-instant` for state flips with no travel.
   `--motion-bot-blink` (6000ms) is the default idle blink interval for bot avatars.
-  Use `--motion-ease-linear` only for transitions whose timing must be linear.
+  Use `--motion-ease-linear` for linear motion and `--motion-ease-out` for standard
+  ease-out transitions; do not copy CSS easing literals into components.
 
 CI validates generated token outputs with `python scripts/build_tokens.py --check`
 and scans every packaged app stylesheet with `python scripts/check_style_tokens.py`.
