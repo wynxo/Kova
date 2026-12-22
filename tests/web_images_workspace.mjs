@@ -42,6 +42,8 @@ let deferFirstGenerate = true;
 let releaseGenerate = null;
 const status = {
   engine: {ready: true, source: 'server', help: null},
+  backend: {id: 'openai-compatible', label: 'Configured image server', remote: true, uses_local_model: false,
+    capabilities: {seed: false, steps: false, negative_prompt: false, image_editing: false, progress: false, cancellation: false}},
   active: null,
   recommended: null,
   models: [],
@@ -145,6 +147,8 @@ assert.equal(panel.node.textContent.includes('undefined'), false, 'status refres
 
 // Switch the same workspace to the local engine and exercise its extra fields.
 status.engine = {ready: true, source: 'managed', help: null};
+status.backend = {id: 'stable-diffusion.cpp', label: 'Local stable-diffusion.cpp', remote: false, uses_local_model: true,
+  capabilities: {seed: true, steps: true, negative_prompt: true, image_editing: false, progress: false, cancellation: false}};
 status.active = 'sd15';
 status.recommended = 'sd15';
 status.models = [{
@@ -161,6 +165,22 @@ const seed = find(panel.node, item => item.attrs['aria-label'] === 'Seed');
 const steps = find(panel.node, item => item.attrs['aria-label'] === 'Steps');
 const negative = find(panel.node, item => item.attrs['aria-label'] === 'Negative prompt');
 assert.ok(seed && steps && negative, 'advanced fields are present for local generation');
+const seedField = find(panel.node, item => item.tagName === 'label' && item.textContent.includes('Seed'));
+const stepsField = find(panel.node, item => item.tagName === 'label' && item.textContent.includes('Steps'));
+const negativeField = find(panel.node, item => item.tagName === 'label' && item.textContent.includes('Negative prompt'));
+status.backend.capabilities.seed = false;
+status.backend.capabilities.steps = true;
+status.backend.capabilities.negative_prompt = false;
+refresh.click();
+await flush();
+assert.equal(advanced.hidden, false, 'the workspace shows advanced controls when any are supported');
+assert.equal(seedField.hidden, true, 'unsupported seed control is hidden individually');
+assert.equal(stepsField.hidden, false, 'supported step control remains visible');
+assert.equal(negativeField.hidden, true, 'unsupported negative prompt is hidden individually');
+status.backend.capabilities.seed = true;
+status.backend.capabilities.negative_prompt = true;
+refresh.click();
+await flush();
 
 generate.click();
 await flush();

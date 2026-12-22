@@ -1,9 +1,9 @@
-"""HTTP routes and the chat tool for local image generation (#421).
+"""HTTP routes and the chat tool for the selected image backend (#421).
 
-``GET /images`` reports this PC's hardware, every image model rated for it with
-the recommended one, and the engine. Installing streams SSE progress like
-``/local-models/install``. Generating is a plain request: it holds one
-``sd-server`` (see :mod:`kova.image_gen`) and returns the saved picture's row.
+``GET /images`` reports this PC's hardware, the local model catalog, and the
+selected backend's capabilities. Installing local weights streams SSE progress
+like ``/local-models/install``. Generation delegates to the provider-neutral
+backend contract in :mod:`kova.image_gen` and returns a saved gallery row.
 
 The ``generate_image`` tool joins the agent only while the first-party
 ``images`` plugin is enabled, and asks before each run like any program Kova
@@ -124,6 +124,7 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
         profile = await asyncio.to_thread(image_gen.measure, config)
         found, source = image_gen.find_engine(config)
         cpu = not profile.get("vram_bytes")
+        image_engine = engine(app)
         return {
             "hardware": {key: profile.get(key) for key in ("gpu", "vram_bytes", "ram_bytes", "free_disk", "os")},
             **image_gen.catalog(config, profile),
@@ -132,7 +133,8 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
                        "source": "server" if config.images_server else (source if found else None),
                        "help": None if found or config.images_server else source,
                        "managed": image_gen.engine_artifact(cpu=cpu) is not None},
-            "running": engine(app).status(),
+            "backend": image_gen.backend_info(config, image_engine),
+            "running": image_engine.status(),
             "enabled": enabled(config),
         }
 

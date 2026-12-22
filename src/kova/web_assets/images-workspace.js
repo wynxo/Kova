@@ -168,20 +168,43 @@
       return status && status.engine && status.engine.source === 'server';
     }
 
+    function backendUsesLocalModel() {
+      const backend = status && status.backend;
+      return backend && typeof backend.uses_local_model === 'boolean'
+        ? backend.uses_local_model : !serverBackend();
+    }
+
+    function backendIsRemote() {
+      const backend = status && status.backend;
+      return backend && typeof backend.remote === 'boolean' ? backend.remote : serverBackend();
+    }
+
+    function backendSupports(capability, fallback) {
+      const capabilities = status && status.backend && status.backend.capabilities;
+      return capabilities && typeof capabilities[capability] === 'boolean'
+        ? capabilities[capability] : fallback;
+    }
+
     function drawAllowed() {
       return Boolean(status && status.engine && status.engine.ready &&
-        (serverBackend() || status.active) && !busy);
+        (!backendUsesLocalModel() || status.active) && !busy);
     }
 
     function syncDraw() {
-      const remote = serverBackend();
+      const usesLocalModel = backendUsesLocalModel();
+      const supportsSeed = backendSupports('seed', usesLocalModel);
+      const supportsSteps = backendSupports('steps', usesLocalModel);
+      const supportsNegative = backendSupports('negative_prompt', usesLocalModel);
       drawHead.querySelector('.images-backend-label').textContent =
-        remote ? 'Configured image server' : 'Local generation';
-      advanced.hidden = !status || remote;
+        status && status.backend && status.backend.label || (serverBackend() ? 'Configured image server' : 'Local generation');
+      seedLabel.hidden = !supportsSeed;
+      stepsLabel.hidden = !supportsSteps;
+      negativeLabel.hidden = !supportsNegative;
+      advanced.hidden = !status || !(supportsSeed || supportsSteps || supportsNegative);
       generate.disabled = !drawAllowed() || !prompt.value.trim();
       size.replaceChildren();
       const activeModel = status && status.models && status.models.find(item => item.id === status.active);
-      const sizes = remote ? SERVER_SIZES : (activeModel && activeModel.sizes || []);
+      const sizes = usesLocalModel ? (activeModel && activeModel.sizes || []) : SERVER_SIZES;
       for (const value of [...new Set(sizes)]) {
         const option = node('option', '', value);
         option.value = value;
@@ -196,8 +219,8 @@
     function renderModels() {
       modelsGrid.replaceChildren();
       const rows = status && status.models || [];
-      modelsNote.textContent = serverBackend()
-        ? 'The configured server is active. These local models are not used while the server override is configured.'
+      modelsNote.textContent = !backendUsesLocalModel()
+        ? 'The selected backend does not use these local image models.'
         : 'Choose a model that fits this computer. Downloads begin only after you press Install.';
       for (const model of rows) {
         const card = node('article', 'images-model-card');
@@ -215,8 +238,8 @@
         );
         const reason = node('p', 'images-model-reason', model.reason || '');
         const actions = node('div', 'images-model-actions');
-        if (serverBackend()) {
-          actions.append(node('span', 'images-muted', 'Not used by configured server'));
+        if (!backendUsesLocalModel()) {
+          actions.append(node('span', 'images-muted', 'Not used by selected backend'));
         } else if (model.installed) {
           if (model.id !== status.active) {
             actions.append(button('Use model', 'btn quiet small', async () => {
@@ -372,7 +395,7 @@
       }
       const payload = {prompt: text};
       if (size.value) payload.size = size.value;
-      if (!serverBackend()) {
+      if (backendSupports('seed', backendUsesLocalModel())) {
         const seedText = seed.value.trim();
         if (seedText) {
           const value = Number(seedText);
@@ -382,6 +405,8 @@
           }
           payload.seed = value;
         }
+      }
+      if (backendSupports('steps', backendUsesLocalModel())) {
         const stepsText = steps.value.trim();
         if (stepsText) {
           const value = Number(stepsText);
@@ -391,6 +416,8 @@
           }
           payload.steps = value;
         }
+      }
+      if (backendSupports('negative_prompt', backendUsesLocalModel())) {
         const negativeText = negative.value.trim();
         if (negativeText.length > 2000) {
           setNotice('Keep the negative prompt under 2000 characters.', 'error');
@@ -406,9 +433,11 @@
       cancelInstall.hidden = true;
       progressText.textContent = 'Generating image…';
       progressFill.style.width = '0%';
-      setNotice(serverBackend()
-        ? 'Sending this prompt to the configured image server. It may be remote.'
-        : 'Generating locally on this computer.');
+      setNotice(backendIsRemote()
+        ? 'Sending this prompt to the selected remote image backend. The generated file is saved in your local gallery.'
+        : backendUsesLocalModel()
+          ? 'Generating locally on this computer. Prompts and pictures stay local.'
+          : 'Sending this prompt to a configured loopback image backend. The generated file is saved locally.');
       try {
         const row = await json(API + '/generate', {
           method: 'POST',
@@ -456,9 +485,10 @@
         renderModels();
         renderGallery();
         syncDraw();
-        if (serverBackend()) setNotice('Prompts and pictures are sent to the configured image server, which may be on another computer.', 'warning');
-        else if (status.engine && status.engine.ready) setNotice('Pictures are generated on this computer. Prompts and pictures stay local.');
-        else setNotice(status.engine && status.engine.help || 'Set up the local image engine to start drawing.', 'warning');
+        if (backendIsRemote()) setNotice('Prompts are sent to the selected remote image backend; generated files are saved in the local gallery.', 'warning');
+        else if (backendUsesLocalModel() && status.engine && status.engine.ready) setNotice('Pictures are generated on this computer. Prompts and pictures stay local.');
+        else if (status.engine && status.engine.ready) setNotice('The configured loopback image backend stays on this computer.');
+        else setNotice(status.engine && status.engine.help || 'Set up an image backend to start drawing.', 'warning');
       } catch (error) {
         if (!closed && version === loadVersion) setNotice(error.message, 'error');
       } finally {

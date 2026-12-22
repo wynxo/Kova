@@ -117,6 +117,27 @@ def _capture_screenshots(
                             page.locator(".images-workspace").wait_for(
                                 state="visible", timeout=15_000
                             )
+                        elif view == "marketplace":
+                            # Open the same first-party marketplace control as the app.
+                            # The hidden launcher exists to expose a single launch path
+                            # to keyboard/palette actions and other shell surfaces.
+                            page.evaluate(
+                                "() => document.getElementById('open-marketplace')?.click()"
+                            )
+                            marketplace = page.locator('dialog[aria-label="Plugin marketplace"]')
+                            marketplace.wait_for(state="visible", timeout=15_000)
+                            marketplace.locator(".ext-list .panel-item").first.wait_for(
+                                state="visible", timeout=15_000
+                            )
+                            page.wait_for_function(
+                                """() => {
+                                    const footer = document.querySelector(
+                                        'dialog[aria-label="Plugin marketplace"] .ext-source'
+                                    );
+                                    return footer && footer.textContent.trim().length > 0;
+                                }""",
+                                timeout=15_000,
+                            )
                         else:
                             page.locator("#prompt").wait_for(
                                 state="visible", timeout=15_000
@@ -171,7 +192,7 @@ def capture(
     view: str = typer.Option(
         "images",
         "--view",
-        help="What to capture: images, chat, or all (chat and Images separately).",
+        help="What to capture: images, marketplace, chat, or all (chat and Images separately).",
     ),
     output_dir: Path | None = typer.Option(
         None,
@@ -188,11 +209,12 @@ def capture(
     """Capture a live, authenticated screenshot of Kova's web interface."""
     views_by_option = {
         "images": ("images",),
+        "marketplace": ("marketplace",),
         "chat": ("chat",),
         "all": ("chat", "images"),
     }
     if view not in views_by_option:
-        raise typer.BadParameter("Choose --view images, chat, or all.")
+        raise typer.BadParameter("Choose --view images, marketplace, chat, or all.")
 
     client = None
     try:
