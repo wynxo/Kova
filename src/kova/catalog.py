@@ -64,6 +64,11 @@ SCHEMA = 1
 
 KINDS = ("plugin", "skill", "bot")
 STATUSES = ("available", "coming-soon")
+MARKETPLACE_CATEGORIES = (
+    "image-generation", "image-editing", "model-providers", "tools-integrations",
+    "productivity-automation", "developer-tools", "skills-workflows", "ui-extensions", "other",
+)
+MARKETPLACE_HOSTING = ("local", "hosted", "configurable")
 #: Catalog-installed skills live in this folder of the skills root.
 SKILL_SUBDIR = "catalog"
 #: Version and source of each catalog skill, next to the skills.
@@ -122,6 +127,8 @@ class Entry:
     issue: int | None = None
     featured: bool = False
     added_at: str = ""
+    category: str = ""
+    hosting: str = ""
 
     @property
     def available(self) -> bool:
@@ -137,12 +144,12 @@ class Entry:
                 "repository": self.repository, "min_kova": self.min_kova,
                 "max_kova": self.max_kova, "data_handling": self.data_handling,
                 "changelog": self.changelog, "status": self.status, "featured": self.featured,
-                "added_at": self.added_at, "issue": self.issue}
+                "added_at": self.added_at, "category": self.category, "hosting": self.hosting, "issue": self.issue}
 
     def matches(self, query: str) -> bool:
         words = query.casefold().split()
         text = " ".join([self.name, self.description, self.author, self.kind,
-                         *self.tags, *self.capabilities]).casefold()
+                         *self.tags, *self.capabilities, self.category, self.hosting]).casefold()
         return all(word in text for word in words)
 
 
@@ -225,6 +232,12 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
             date.fromisoformat(added_at)
         except ValueError:
             raise CatalogError(f"{name}: added_at must be a real calendar date") from None
+    category = _text(raw, "category")
+    if category and category not in MARKETPLACE_CATEGORIES:
+        raise CatalogError(f"{name}: category must be one of {', '.join(MARKETPLACE_CATEGORIES)}")
+    hosting = _text(raw, "hosting")
+    if hosting and hosting not in MARKETPLACE_HOSTING:
+        raise CatalogError(f"{name}: hosting must be one of {', '.join(MARKETPLACE_HOSTING)}")
     issue = raw.get("issue")
     if issue is not None and not (isinstance(issue, int) and not isinstance(issue, bool)):
         raise CatalogError(f"{name}: issue must be a number")
@@ -240,7 +253,7 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
                  license=_text(raw, "license"), repository=_text(raw, "repository"),
                  min_kova=min_kova, max_kova=max_kova,
                  data_handling=_text(raw, "data_handling"), changelog=_text(raw, "changelog"),
-                 status=status, featured=featured, added_at=added_at, issue=issue)
+                 status=status, featured=featured, added_at=added_at, category=category, hosting=hosting, issue=issue)
 
 
 def parse_index(data: object, source: str, *, kinds: tuple[str, ...] = KINDS) -> Catalog:

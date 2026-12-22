@@ -108,7 +108,7 @@ offline:
 
 Schema 1 accepts optional marketplace detail fields while remaining compatible with older
 indexes. Entries may declare `capabilities`, `dependencies`, `network` destinations,
-`license`, `repository`, `min_kova` / `max_kova`, `data_handling`, `changelog` the `featured` flag and `added_at` date.
+`license`, `repository`, `min_kova` / `max_kova`, `data_handling`, `changelog`, the `featured` flag, the `added_at` date, a normalized `category` and a `hosting` declaration.
 Missing fields remain empty; invalid types cause that entry to be skipped rather than
 silently misrepresenting its permissions or compatibility.
 
@@ -124,6 +124,8 @@ silently misrepresenting its permissions or compatibility.
       "author": "Kova",
       "featured": true,
       "added_at": "2026-11-14",
+      "category": "tools-integrations",
+      "hosting": "local",
       "homepage": "https://example.com/clipboard",
       "source": {
         "url": "https://example.com/clipboard-0.1.0.tar.gz",
@@ -149,6 +151,8 @@ silently misrepresenting its permissions or compatibility.
 | `tags` | no | words for search |
 | `featured` | no | `true` places the entry in the Marketplace's curated Featured section; defaults to `false` |
 | `added_at` | no | ISO calendar date (`YYYY-MM-DD`) when the entry first appeared in this catalog; used for Recently added ordering |
+| `category` | no | one of `image-generation`, `image-editing`, `model-providers`, `tools-integrations`, `productivity-automation`, `developer-tools`, `skills-workflows`, `ui-extensions` or `other`; used for category filtering |
+| `hosting` | no | `local`, `hosted` or `configurable`; describes where the capability backend runs. `configurable` means the active model or configured service decides whether execution is local or hosted. Omitted values remain undisclosed rather than guessed |
 | `status` | no | `available` (default) or `coming-soon` (listed, not installable) |
 | `issue` | no | the Kova issue that tracks a coming-soon entry |
 

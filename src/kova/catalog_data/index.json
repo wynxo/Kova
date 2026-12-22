@@ -5,6 +5,8 @@
   "extensions": [
     {
       "name": "clipboard",
+      "category": "tools-integrations",
+      "hosting": "local",
       "added_at": "2026-11-14",
       "kind": "plugin",
       "version": "0.1.0",
@@ -34,6 +36,8 @@
     },
     {
       "name": "morning-briefing",
+      "category": "productivity-automation",
+      "hosting": "configurable",
       "added_at": "2026-11-14",
       "featured": true,
       "kind": "plugin",
@@ -65,6 +69,8 @@
     },
     {
       "name": "file-watcher",
+      "category": "developer-tools",
+      "hosting": "local",
       "added_at": "2026-11-14",
       "kind": "plugin",
       "version": "0.1.0",
@@ -88,6 +94,8 @@
     },
     {
       "name": "explain-error",
+      "category": "skills-workflows",
+      "hosting": "configurable",
       "added_at": "2026-11-14",
       "kind": "skill",
       "version": "0.1.0",
@@ -113,6 +121,8 @@
     },
     {
       "name": "weekly-review",
+      "category": "productivity-automation",
+      "hosting": "configurable",
       "added_at": "2026-11-14",
       "kind": "skill",
       "version": "0.1.0",
@@ -139,6 +149,8 @@
     },
     {
       "name": "translator",
+      "category": "skills-workflows",
+      "hosting": "configurable",
       "added_at": "2026-11-27",
       "kind": "bot",
       "version": "0.1.0",
@@ -172,6 +184,8 @@
     },
     {
       "name": "tutor",
+      "category": "skills-workflows",
+      "hosting": "configurable",
       "added_at": "2026-11-27",
       "featured": true,
       "kind": "bot",
@@ -207,6 +221,8 @@
     },
     {
       "name": "critic",
+      "category": "skills-workflows",
+      "hosting": "configurable",
       "added_at": "2026-11-27",
       "kind": "bot",
       "version": "0.1.0",
@@ -241,6 +257,8 @@
     },
     {
       "name": "images",
+      "category": "image-generation",
+      "hosting": "configurable",
       "added_at": "2026-11-27",
       "featured": true,
       "kind": "plugin",

@@ -95,6 +95,9 @@ def test_bundled_index_is_valid_and_every_checksum_is_current():
     assert {"images", "morning-briefing", "tutor"} <= {item.name for item in loaded.entries if item.featured}
     assert loaded.get("images").added_at == "2026-11-27"
     assert loaded.get("clipboard").added_at == "2026-11-14"
+    assert loaded.get("images").category == "image-generation"
+    assert loaded.get("images").hosting == "configurable"
+    assert loaded.get("clipboard").hosting == "local"
     for item in loaded.entries:
         if not item.available:
             continue
@@ -151,6 +154,8 @@ def test_optional_marketplace_metadata_is_backward_compatible_and_searchable():
         max_kova="2.0.0",
         data_handling="Prompts go to the configured image backend.",
         changelog="First marketplace release.",
+        category="image-generation",
+        hosting="configurable",
     )
     loaded = catalog.parse_index({"schema": 1, "extensions": [raw]}, INDEX_URL)
     [item] = loaded.entries
@@ -162,7 +167,13 @@ def test_optional_marketplace_metadata_is_backward_compatible_and_searchable():
     assert (item.min_kova, item.max_kova) == ("0.1.0", "2.0.0")
     assert item.data_handling == "Prompts go to the configured image backend."
     assert item.changelog == "First marketplace release."
+    assert item.category == "image-generation"
+    assert item.hosting == "configurable"
+    assert item.as_dict()["category"] == "image-generation"
+    assert item.as_dict()["hosting"] == "configurable"
     assert loaded.search("image generation")
+    assert loaded.search("configurable")
+    assert loaded.search("image-generation")
 
 
 def test_featured_metadata_is_backward_compatible_and_strict():
@@ -183,6 +194,7 @@ def test_legacy_catalog_entries_default_optional_metadata_to_empty():
     assert not any((item.license, item.repository, item.min_kova, item.max_kova,
                     item.data_handling, item.changelog))
     assert item.added_at == ""
+    assert item.category == item.hosting == ""
 
 
 # -- parsing ----------------------------------------------------------------------
@@ -203,6 +215,8 @@ def test_legacy_catalog_entries_default_optional_metadata_to_empty():
     ({"featured": "yes"}, "featured"),
     ({"added_at": "yesterday"}, "added_at"),
     ({"added_at": "2026-02-30"}, "added_at"),
+    ({"category": "unlisted-category"}, "category"),
+    ({"hosting": "sometimes"}, "hosting"),
 ])
 def test_invalid_entries_are_skipped_with_a_reason(bad, reason):
     loaded = catalog.parse_index({"extensions": [{**entry(), **bad}, entry(name="good")]}, INDEX_URL)
