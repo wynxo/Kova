@@ -504,6 +504,7 @@ def test_image_backend_contract_reports_capabilities_without_probing_network(eng
     local = image_gen.select_backend(cfg, engine).capabilities
     assert local.id == "stable-diffusion.cpp"
     assert local.remote is False
+    assert local.uses_local_model is True
     assert local.seed and local.steps and local.negative_prompt
     assert local.image_editing is False
     assert local.progress is False and local.cancellation is False
