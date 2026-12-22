@@ -59,7 +59,7 @@
   width: 0%;
   border-radius: inherit;
   background: var(--fg-faint);
-  transition: width 120ms ease-out; /* motion-fast */
+  transition: width var(--motion-fast) var(--motion-ease-out);
 }
 
 #status-bar.is-high .status-bar-fill {
