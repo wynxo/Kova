@@ -35,7 +35,7 @@
    top of the ring. */
 .thinking-orbit { position:absolute; inset:-3px; }
 .thinking-orbit::after {
-  content:""; position:absolute; top:0; left:50%; width:3px; height:3px; margin-left:-1.5px;
+  content:""; position:absolute; top:0; left:50%; width:3px; height:3px; margin-left:calc(0px - (var(--space-0-5) / 2 + var(--space-0-5) / 4));
   border-radius:var(--radius-pill); background:var(--accent-default);
 }
 [data-thinking="orbit"] .thinking-orbit { display:block; animation:thinking-orbit 2.6s linear infinite; }
@@ -44,7 +44,7 @@
 /* Collide: two dots drift in until they meet, then part again. The still frame
    is the pair at rest. */
 .thinking-collide {
-  position:absolute; top:50%; width:3px; height:3px; margin-top:-1.5px;
+  position:absolute; top:50%; width:3px; height:3px; margin-top:calc(0px - (var(--space-0-5) / 2 + var(--space-0-5) / 4));
   border-radius:var(--radius-pill); background:var(--accent-default);
 }
 .thinking-collide-a { left:-6px; }
@@ -73,7 +73,7 @@
 /* Charge up: a quiet fill rising inside the mark and falling back. The still
    frame is the half-filled mark. */
 .thinking-fill {
-  position:absolute; inset:2px; border-radius:2px;
+  position:absolute; inset:2px; border-radius:calc(var(--radius-sm) / 2);
   background:var(--accent-soft); transform-origin:bottom; transform:scaleY(.55);
 }
 [data-thinking="charge"] .thinking-fill { display:block; animation:thinking-charge 2.8s ease-in-out infinite; }
