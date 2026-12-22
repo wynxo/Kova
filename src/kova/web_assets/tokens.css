@@ -42,6 +42,8 @@
   --type-size-display: 36px;
   --type-leading-body: 1.55;
   --type-leading-tight: 1.3;
+  --type-measure-prose: 66ch;
+  --type-measure-chat: 80ch;
   --type-leading-micro: 1.6;
   --type-leading-display: 1.08;
   --type-leading-welcome: 1.65;
