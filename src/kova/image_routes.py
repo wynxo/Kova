@@ -124,6 +124,7 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
         profile = await asyncio.to_thread(image_gen.measure, config)
         found, source = image_gen.find_engine(config)
         cpu = not profile.get("vram_bytes")
+        image_engine = engine(app)
         return {
             "hardware": {key: profile.get(key) for key in ("gpu", "vram_bytes", "ram_bytes", "free_disk", "os")},
             **image_gen.catalog(config, profile),
@@ -132,7 +133,8 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
                        "source": "server" if config.images_server else (source if found else None),
                        "help": None if found or config.images_server else source,
                        "managed": image_gen.engine_artifact(cpu=cpu) is not None},
-            "running": engine(app).status(),
+            "backend": image_gen.backend_info(config, image_engine),
+            "running": image_engine.status(),
             "enabled": enabled(config),
         }
 
