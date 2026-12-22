@@ -1,4 +1,4 @@
-"""Local image generation (#421): pick a model that fits this PC, fetch it, draw.
+"""Image generation (#421): select a declared backend, generate, and save locally.
 
 Three parts, each small:
 
@@ -8,17 +8,18 @@ Three parts, each small:
   hardware with the same rules as chat models (reserves for the OS and
   display, the largest single GPU, unknown memory never counts as a fit), and
   :func:`recommend` picks the best one that fits.
-* **Engine.** Kova drives stable-diffusion.cpp's ``sd-server`` over its
-  OpenAI-compatible ``/v1/images/generations`` route. It runs the program from
-  ``[images] engine``, a managed copy pinned below, or ``sd-server`` on the
-  PATH, always on a loopback port. ``[images] server`` points at an
-  already-running OpenAI-compatible images server instead.
-* **Pictures.** Each image is a PNG in ``<files>/Images`` with a JSON sidecar
-  holding its prompt and settings. Nothing is uploaded anywhere.
+* **Backends.** `ImageBackend` separates capability reporting and request/result
+  metadata from provider details. The local adapter drives stable-diffusion.cpp's
+  `sd-server` on loopback; the configured OpenAI-compatible server is a separate
+  adapter and is never selected unless `[images] server` is set by the user.
+* **Pictures.** Each result is validated as a bounded PNG and saved in
+  `<files>/Images` with a JSON sidecar. When server mode is selected, the prompt
+  is sent to that configured endpoint, which may be remote; the saved gallery
+  remains local.
 
-Downloads reuse :func:`kova.engine_downloads.download`: resumable ``.part``
-files, exact length and SHA-256 before a file is used. Local only refuses the
-downloads (they are not loopback) but not generation, which stays on this PC.
+Downloads reuse :func:`kova.engine_downloads.download`: resumable `.part`
+files, exact length and SHA-256 before a file is used. Local only blocks
+non-loopback downloads and any non-loopback generation request.
 """
 from __future__ import annotations
 
