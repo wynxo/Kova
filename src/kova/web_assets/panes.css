@@ -13,6 +13,7 @@
   --pane-panel-w:480px;
   --pane-panel-min:320px;
   --pane-panel-max:960px;
+  --pane-tools-w:0px;
   /* The conversation never gets narrower than this while a pane grows. */
   --pane-chat-min:360px;
   /* A collapsed sidebar leaves an icon rail this wide (wide screens only). */
@@ -69,7 +70,7 @@
 .pane-splitter:focus-visible::after { background:var(--accent-default); }
 
 #sidebar-splitter { left:calc(var(--sidebar-w) - var(--pane-splitter-hit) / 2); }
-#side-panel-splitter { right:calc(var(--pane-panel-w) - var(--pane-splitter-hit) / 2); }
+#side-panel-splitter { right:calc(var(--pane-panel-w) + var(--pane-tools-w) - var(--pane-splitter-hit) / 2); }
 
 /* While dragging: no grid animation, no text selection, one cursor everywhere. */
 body.panes-dragging { transition:none; cursor:col-resize; user-select:none; -webkit-user-select:none; }

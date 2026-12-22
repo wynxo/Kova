@@ -125,6 +125,8 @@ cookie, so a route added to the router is authenticated by construction.
 | `GET /group-settings` | token or session | the schema every settings surface renders: each group and member setting with its label, help, type, range, default, Simple flag and hard ceiling, plus the four presets |
 | `GET/POST /chats` | token or session | list / create chats; optionally set `project_id`, `bot_id` (direct bot chat), or `members` (group) with optional `preset` and `group` overrides |
 | `GET /files` | token or session | names in the default folder, for an `@` list before a chat exists |
+| `POST /browser/search` | token or session | search public web results for the right-side read-only Browser workspace |
+| `POST /browser/open` | token or session | read a public page as text through the DNS-pinned fetcher; scripts and embeds never run |
 | `GET /chats/{chat_id}/files` | token or session | names in that chat's working folder, for the composer's `@` list (`?q=`) |
 | `POST /chats/{chat_id}/attachments` | token or session | upload a local attachment |
 | `DELETE /chats/{chat_id}/attachments/{ident}` | token or session | remove a local attachment |

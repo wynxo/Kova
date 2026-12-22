@@ -23,6 +23,7 @@ from kova.chat_appearance import normalize_colour, normalize_icon
 from kova.agent import Agent, Steering, derive_title
 from kova.group import GroupRunner
 from kova.bot_routes import actor_for_chat, grants_host_access, install_bot_routes
+from kova.browser_routes import install_browser_routes
 from kova.config import Config, ModelEntry, ensure_token, load_config, save_config
 from kova.events import EventBus, ConversationStates
 from kova.memory import Memory, Note
@@ -768,6 +769,7 @@ def create_app(
     install_extension_routes(app, config, _require_token)
     from kova.image_routes import install_image_routes
     install_image_routes(app, config, _require_token)
+    install_browser_routes(app, _require_token)
     install_bot_routes(app, config, _require_token)
 
     def chat_lock(chat_id: str) -> asyncio.Lock:
