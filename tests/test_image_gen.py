@@ -549,6 +549,26 @@ def test_backends_explicitly_reject_unsupported_edit_progress_and_cancellation(e
 
 
 
+def test_status_reports_selected_backend_capabilities(http, monkeypatch):
+    client, app, cfg = http
+    monkeypatch.setattr(image_gen, "measure", lambda config: profile(8, ram=32))
+
+    local = client.get("/images").json()
+    assert local["backend"]["id"] == "stable-diffusion.cpp"
+    assert local["backend"]["remote"] is False
+    assert local["backend"]["capabilities"]["seed"] is True
+
+    cfg.images_server = "https://images.example"
+    configured = client.get("/images").json()
+    assert configured["engine"]["source"] == "server"
+    assert configured["backend"]["id"] == "openai-compatible"
+    assert configured["backend"]["remote"] is True
+    assert configured["backend"]["capabilities"] == {
+        "seed": False, "steps": False, "negative_prompt": False,
+        "image_editing": False, "progress": False, "cancellation": False,
+    }
+
+
 def test_image_model_removal_serializes_with_engine_use(http, monkeypatch):
     client, app, cfg = http
 
