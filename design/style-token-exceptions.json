@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "description": "Exact, count-limited exceptions for app stylesheet values that cannot reasonably use a shared design token.",
+  "exceptions": []
+}
