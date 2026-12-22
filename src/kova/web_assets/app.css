@@ -498,7 +498,7 @@ main { display:flex; flex-direction:column; min-width:0; min-height:0; backgroun
 .jump {
   position:absolute; left:50%; top:-46px; z-index:5; display:grid; place-items:center; width:34px; height:34px; margin-left:calc(0px - (var(--space-4) + var(--space-0-5) / 2));
   border:1px solid var(--border-strong); border-radius:50%; background:var(--bg-raised); color:var(--fg-muted); box-shadow:0 8px 24px color-mix(in srgb, var(--bg-overlay) 50%, transparent);
-  animation:rise var(--slow) var(--ease); transition:background var(--motion-fast), color var(--motion-fast);
+  animation:rise var(--motion-slow) var(--motion-ease-standard); transition:background var(--motion-fast), color var(--motion-fast);
 }
 .jump:hover { background:var(--bg-raised); color:var(--fg-default); }
 .is-empty .jump { display:none; }
@@ -678,7 +678,7 @@ label:has(> input[type="checkbox"]) {
   width:max-content; max-width:min(340px, calc(100vw - 16px));
   padding:var(--space-1); border:1px solid var(--border-strong); border-radius:var(--r-lg);
   background:var(--bg-raised); color:var(--fg-default); box-shadow:0 8px 24px color-mix(in srgb, var(--bg-overlay) 50%, transparent);
-  font-size:var(--type-size-body); animation:pop var(--motion-fast) var(--ease);
+  font-size:var(--type-size-body); animation:pop var(--motion-fast) var(--motion-ease-standard);
 }
 .popover[data-side="top"] { transform-origin:bottom center; }
 .popover[data-side="bottom"] { transform-origin:top center; }
@@ -724,7 +724,7 @@ label:has(> input[type="checkbox"]) {
 /* ---------- Messages ----------
    Your message is an instruction: set a step larger than the reply, flush with
    the spine, no bubble. The reply under it is a trace (trace.css). */
-.message { min-width:0; animation:rise var(--slow) var(--ease); }
+.message { min-width:0; animation:rise var(--motion-slow) var(--motion-ease-standard); }
 .message-label { display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-2); color:var(--fg-muted); font-size:var(--type-size-label); font-weight:560; }
 .avatar { width:var(--space-5); height:var(--space-5); }
 .message.user { align-self:flex-end; max-width:min(82%, 620px); }
@@ -868,7 +868,7 @@ dialog {
   border:1px solid var(--border-strong); border-radius:var(--radius-lg);
   background:var(--bg-surface); color:var(--fg-default); box-shadow:0 8px 24px color-mix(in srgb, var(--bg-overlay) 50%, transparent);
 }
-dialog[open] { animation:dialog-in var(--slow) var(--ease); }
+dialog[open] { animation:dialog-in var(--motion-slow) var(--motion-ease-standard); }
 dialog::backdrop { background:var(--bg-overlay); }
 @keyframes dialog-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
 dialog h2 { font-size:var(--type-size-title); font-weight:640; letter-spacing:-.015em; }
@@ -955,7 +955,7 @@ dialog.phone-dialog { width:min(560px, calc(100vw - 24px)); }
 .phone-body > .btn { justify-self:start; }
 .phone-qr { display:flex; gap:18px; align-items:center; }
 .phone-card { display:grid; justify-items:center; gap:var(--space-2); flex:none; padding:var(--space-3); border:1px solid var(--border-subtle); border-radius:var(--r-lg); background:var(--bg-surface); }
-.phone-code { display:block; width:216px; height:216px; image-rendering:pixelated; transition:opacity var(--slow) var(--ease); }
+.phone-code { display:block; width:216px; height:216px; image-rendering:pixelated; transition:opacity var(--motion-slow) var(--motion-ease-standard); }
 .phone-code.expired { opacity:.15; }
 .phone-address { color:var(--fg-muted); font:12px/1.2 var(--mono); }
 .phone-side { display:grid; gap:12px; align-content:center; min-width:0; }
@@ -1019,10 +1019,10 @@ dialog.ext-dialog { width:min(640px, calc(100vw - 24px)); }
 
 /* ---------- Responsive ---------- */
 @media (min-width:721px) {
-  body { transition:grid-template-columns var(--slow) var(--ease); }
-  #sidebar { width:var(--sidebar-w); transition:transform var(--slow) var(--ease), visibility 0s; }
+  body { transition:grid-template-columns var(--motion-slow) var(--motion-ease-standard); }
+  #sidebar { width:var(--sidebar-w); transition:transform var(--motion-slow) var(--motion-ease-standard), visibility 0s; }
   body.sidebar-collapsed { grid-template-columns:0 minmax(0, 1fr); }
-  .sidebar-collapsed #sidebar { transform:translateX(-100%); visibility:hidden; transition:transform var(--slow) var(--ease), visibility var(--motion-instant) linear var(--slow); }
+  .sidebar-collapsed #sidebar { transform:translateX(-100%); visibility:hidden; transition:transform var(--motion-slow) var(--motion-ease-standard), visibility var(--motion-instant) linear var(--motion-slow); }
 }
 @media (max-width:720px) {
   body { grid-template-columns:minmax(0, 1fr); }
@@ -1030,10 +1030,10 @@ dialog.ext-dialog { width:min(640px, calc(100vw - 24px)); }
     position:fixed; inset:0 auto 0 0; z-index:50; width:min(300px, 86vw);
     padding-top:max(var(--space-3), env(safe-area-inset-top)); padding-bottom:max(10px, env(safe-area-inset-bottom));
     transform:translateX(-102%); visibility:hidden; box-shadow:0 8px 24px color-mix(in srgb, var(--bg-overlay) 50%, transparent);
-    transition:transform var(--slow) var(--ease), visibility var(--motion-instant) linear var(--slow);
+    transition:transform var(--motion-slow) var(--motion-ease-standard), visibility var(--motion-instant) linear var(--motion-slow);
   }
-  .sidebar-open #sidebar { transform:none; visibility:visible; transition:transform var(--slow) var(--ease); }
-  #backdrop { display:block; position:fixed; inset:0; z-index:40; background:var(--bg-overlay); animation:fade var(--slow); }
+  .sidebar-open #sidebar { transform:none; visibility:visible; transition:transform var(--motion-slow) var(--motion-ease-standard); }
+  #backdrop { display:block; position:fixed; inset:0; z-index:40; background:var(--bg-overlay); animation:fade var(--motion-slow); }
   #sidebar-close { display:inline-grid; }
   /* No hover on touch: the ellipsis stays, quietly. */
   .history-actions { opacity:1; }
@@ -1323,7 +1323,7 @@ html[data-motion="off"][data-background] main {
 #attachment-note { display:block; padding:var(--space-1) var(--space-4) 0; color:var(--fg-faint); font-size:var(--type-size-label); }
 
 /* The local-model step stays inside the provider dialog on desktop and phone. */
-.local-hardware { padding: calc(var(--space-3) + var(--space-0-5)); border: 1px solid var(--border-subtle); border-radius: var(--space-3); font-weight: 600; }
+.local-hardware { padding: calc(var(--space-3) + var(--space-0-5)); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); font-weight: 600; }
 #local-model-step { display: grid; gap: 12px; }
 #local-model-step[hidden] { display: none; }
 #local-model-choice { width: 100%; padding: 10px; color: var(--fg-default); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px; }
