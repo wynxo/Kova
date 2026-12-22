@@ -12,6 +12,8 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const sidebar = document.getElementById('sidebar');
+    const legacyMarketplace = document.getElementById('open-marketplace');
+    if (legacyMarketplace) legacyMarketplace.hidden = true;
     const search = sidebar?.querySelector('.search');
     const chatList = document.getElementById('chat-list');
     if (!sidebar || !search || !chatList || document.getElementById('workbench-nav')) return;
@@ -28,6 +30,8 @@
         '<span class="icon i-brain" aria-hidden="true"></span><span>Bots</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="extensions">' +
         '<span class="icon i-puzzle" aria-hidden="true"></span><span>Extensions</span></button>' +
+      '<button type="button" class="workbench-nav-row" data-workbench-action="marketplace">' +
+        '<span class="icon i-puzzle" aria-hidden="true"></span><span>Marketplace</span></button>' +
       '<button type="button" class="workbench-nav-row" data-workbench-action="models">' +
         '<span class="icon i-settings" aria-hidden="true"></span><span>Models</span></button>';
     search.insertAdjacentElement('afterend', nav);
@@ -63,6 +67,7 @@
       const target = {
         images: 'open-images-workspace',
         extensions: 'open-extensions',
+        marketplace: 'open-marketplace',
         models: 'open-model-settings',
       }[action];
       if (target) document.getElementById(target)?.click();

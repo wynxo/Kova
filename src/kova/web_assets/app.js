@@ -3675,21 +3675,35 @@
   // is written until Install. Skills show where they came from and, unless a
   // plugin owns them, can be read, edited and deleted here.
   {
-    const launch = $('open-extensions'), enc = encodeURIComponent;
-    const dialog = el('dialog', 'panel ext-dialog'); dialog.setAttribute('aria-label', 'Extensions');
+    const launch = $('open-extensions'), marketplaceLaunch = $('open-marketplace'), enc = encodeURIComponent;
+    const dialog = el('dialog', 'panel ext-dialog'); dialog.setAttribute('aria-label', 'Plugin marketplace');
     const head = el('div', 'dialog-head'), close = iconButton('x', 'Close extensions');
-    close.onclick = () => dialog.close(); head.append(el('h2', '', 'Extensions'), close);
-    const intro = el('p', 'panel-intro', 'Add abilities to Kova. Nothing runs until you have seen what it adds and said yes.');
+    close.onclick = () => dialog.close(); head.append(el('h2', '', 'Plugin marketplace'), close);
+    const intro = el('p', 'panel-intro', 'Discover plugins, skills and bots for Kova. Review what an extension adds before anything is installed or allowed to run.');
     const tabs = el('div', 'segmented ext-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Extensions');
-    const search = el('input'); search.type = 'search'; search.placeholder = 'Search extensions'; search.setAttribute('aria-label', 'Search extensions');
+    const search = el('input'); search.type = 'search'; search.placeholder = 'Search the marketplace'; search.setAttribute('aria-label', 'Search the marketplace');
+    const filters = el('div', 'segmented ext-filters'); filters.setAttribute('role', 'group'); filters.setAttribute('aria-label', 'Filter marketplace by type');
+    let filterKind = 'all';
+    const filterButtons = {};
+    for (const [key, label] of [['all', 'All'], ['plugin', 'Plugins'], ['skill', 'Skills'], ['bot', 'Bots']]) {
+      const button = el('button', '', label); button.type = 'button'; button.setAttribute('aria-pressed', String(key === filterKind));
+      button.onclick = () => { filterKind = key; for (const [value, item] of Object.entries(filterButtons)) item.setAttribute('aria-pressed', String(value === key)); render(); };
+      filterButtons[key] = button; filters.append(button);
+    }
+    const sort = el('select', 'ext-sort'); sort.setAttribute('aria-label', 'Sort marketplace');
+    for (const [value, label] of [['default', 'Catalog order'], ['name-asc', 'Name A–Z'], ['name-desc', 'Name Z–A'], ['kind', 'Type']]) {
+      const option = el('option', '', label); option.value = value; sort.append(option);
+    }
+    sort.onchange = () => render();
+    filters.append(sort);
     const list = el('div', 'panel-list ext-list'), footer = el('p', 'panel-meta ext-source');
-    let tab = 'installed', data = {catalog: null, plugins: [], skills: []}, version = 0;
+    let tab = 'marketplace', data = {catalog: null, plugins: [], skills: []}, version = 0;
     const buttons = {};
-    for (const [key, label] of [['installed', 'Installed'], ['plugin', 'Plugins'], ['skill', 'Skills'], ['bot', 'Bots'], ['theme', 'Themes']]) {
+    for (const [key, label] of [['marketplace', 'Marketplace'], ['installed', 'Installed'], ['theme', 'Themes']]) {
       const button = el('button', '', label); button.type = 'button'; button.setAttribute('role', 'tab');
       button.onclick = () => {
         if (tab === key) return;
-        window.KovaThemeGallery.dismissEmbedded();
+        window.KovaThemeGallery?.dismissEmbedded?.();
         tab = key;
         render();
       };
@@ -3704,7 +3718,7 @@
       next.click();
       next.focus();
     });
-    dialog.append(head, intro, tabs, search, list, footer); document.body.append(dialog);
+    dialog.append(head, intro, tabs, search, filters, list, footer); document.body.append(dialog);
     buttons.theme.id = 'extensions-themes-tab';
     buttons.theme.setAttribute('aria-controls', 'extensions-themes-panel');
     const themePanel = el('div', 'panel-list ext-list');
@@ -3712,7 +3726,7 @@
     themePanel.setAttribute('role', 'tabpanel');
     themePanel.setAttribute('aria-labelledby', buttons.theme.id);
     dialog.append(themePanel);
-    dialog.addEventListener('close', () => window.KovaThemeGallery.dismissEmbedded());
+    dialog.addEventListener('close', () => window.KovaThemeGallery?.dismissEmbedded?.());
     search.oninput = () => render();
     const ORIGINS = {learned: 'Learned by Kova', catalog: 'From the catalog', yours: 'Added by you', plugin: 'Plugin'};
     const matches = (...parts) => {
@@ -3821,6 +3835,7 @@
     function renderEntry(entry) {
       const item = el('section', 'panel-item'), text = el('div'), actions = el('div', 'mcp-actions');
       text.append(el('strong', '', `${entry.name} ${entry.version}`));
+      text.append(el('p', 'panel-meta', `${entry.kind[0].toUpperCase()}${entry.kind.slice(1)} · ${entry.status === 'available' ? 'Available' : 'Coming soon'}`));
       if (entry.description) text.append(el('p', '', entry.description));
       text.append(el('p', 'panel-meta', [entry.author ? `by ${entry.author}` : '', entry.tags.join(', ')].filter(Boolean).join(' · ')));
       section(text, 'What it may do', entry.permissions);
@@ -3862,6 +3877,7 @@
       for (const [key, button] of Object.entries(buttons)) { button.setAttribute('aria-selected', String(key === tab)); button.tabIndex = key === tab ? 0 : -1; }
       const showingThemes = tab === 'theme';
       for (const item of [intro, search, list, footer]) item.hidden = showingThemes;
+      filters.hidden = showingThemes || tab !== 'marketplace';
       themePanel.hidden = !showingThemes;
       if (showingThemes) {
         if (dialog.open && !themePanel.firstChild) {
@@ -3876,15 +3892,19 @@
         const shownSkills = data.skills.filter(skill => matches(skill.name, skill.description, skill.origin, skill.plugin));
         if (shownPlugins.length) { heading('Plugins'); shownPlugins.forEach(renderPlugin); }
         if (shownSkills.length) { heading('Skills'); shownSkills.forEach(renderSkill); }
-        if (!shownPlugins.length && !shownSkills.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'Nothing installed yet. Browse Plugins, Skills or Bots, or let Kova learn a skill while you work.'));
+        if (!shownPlugins.length && !shownSkills.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'Nothing installed yet. Browse the Marketplace to discover your first extension.'));
         footer.textContent = 'Skills learned by Kova live in your skills folder; plugin skills go with their plugin.';
         return;
       }
-      if (!data.catalog) { list.append(el('p', 'panel-empty', 'Loading the catalog…')); return; }
-      const entries = data.catalog.entries.filter(entry => entry.kind === tab && matches(entry.name, entry.description, entry.tags, entry.author));
+      if (!data.catalog) { list.append(el('p', 'panel-empty', 'Loading the marketplace…')); return; }
+      const entries = data.catalog.entries.filter(entry => (filterKind === 'all' || entry.kind === filterKind)
+        && matches(entry.name, entry.description, entry.tags, entry.author));
+      if (sort.value === 'name-asc') entries.sort((a, b) => a.name.localeCompare(b.name));
+      else if (sort.value === 'name-desc') entries.sort((a, b) => b.name.localeCompare(a.name));
+      else if (sort.value === 'kind') entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
       if (!entries.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'The catalog has nothing here yet.'));
       entries.forEach(renderEntry);
-      footer.textContent = data.catalog.warning || (data.catalog.bundled ? 'Catalog bundled with Kova.' : `Catalog: ${data.catalog.source}`);
+      footer.textContent = data.catalog.warning || (data.catalog.bundled ? 'Offline catalog bundled with Kova.' : `Marketplace source: ${data.catalog.source}`);
     }
     async function refresh() {
       const current = ++version;
@@ -3892,7 +3912,8 @@
       if (current !== version) return;
       data = {plugins, skills, catalog}; render();
     }
-    launch.onclick = () => safe(async () => { sidebar(false); dialog.showModal(); render(); await refresh(); });
+    launch.onclick = () => safe(async () => { sidebar(false); tab = 'installed'; dialog.showModal(); render(); await refresh(); });
+    marketplaceLaunch.onclick = () => safe(async () => { sidebar(false); tab = 'marketplace'; dialog.showModal(); render(); await refresh(); });
   }
   {
     let installPrompt = null;

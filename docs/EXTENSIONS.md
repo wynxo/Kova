@@ -25,18 +25,13 @@ kova skills show "Explain an error"
 kova skills rm explain-error
 ```
 
-In the desktop and web app, **Settings → Extensions and MCP → Extensions and skills** has these tabs:
+In the desktop and web app, the **Plugin marketplace** separates discovery from management:
 
-- **Installed**: your plugins (switch on/off, see what each adds, remove) and
-  every skill with its origin. Skills Kova learned, catalog skills and skills
-  you put in the skills folder can be read, edited and deleted. Plugin skills
-  belong to their plugin: disable or remove the plugin instead.
-- **Plugins**, **Skills** and **Bots**: the catalog. **Install** downloads the
-  extension, checks its checksum and shows exactly what it adds; nothing is
-  written until you press **Install** again. Installing or switching on a
-  plugin is refused from a paired phone, because it can choose programs to
-  run on your computer. An installed bot appears in **Kova Bots** and is
-  edited or removed there, like any bot you made.
+- **Marketplace**: browse all catalog plugins, skills and bots together; search across names, descriptions, authors and tags; filter by extension type; inspect the declared permissions and source; then review a checksum-verified preview before confirming installation or update.
+- **Installed**: manage enabled plugins and every skill with its origin. Disable or remove plugins here; edit or delete skills that are not owned by a plugin.
+- **Themes**: browse and preview visual themes.
+
+The **Marketplace** also has its own entry in the default Workbench workspace navigation. The legacy classic layout keeps its previous sidebar; **Settings → Extensions and MCP** remains the place to manage installed extensions and MCP servers. Installing or switching on a plugin is refused from a paired phone, because it can choose programs to run on your computer. An installed bot appears in **Kova Bots** and is edited or removed there, like any bot you made.
 
 Skill origins:
 
