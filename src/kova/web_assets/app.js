@@ -3928,7 +3928,10 @@
       else if (sort.value === 'name-desc') entries.sort((a, b) => b.name.localeCompare(a.name));
       else if (sort.value === 'kind') entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
       if (!entries.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'The catalog has nothing here yet.'));
-      entries.forEach(renderEntry);
+      const featured = entries.filter(entry => entry.featured === true);
+      const explore = entries.filter(entry => entry.featured !== true);
+      if (featured.length) { heading('Featured'); featured.forEach(renderEntry); }
+      explore.forEach(renderEntry);
       footer.textContent = data.catalog.warning || (data.catalog.bundled ? 'Offline catalog bundled with Kova.' : `Marketplace source: ${data.catalog.source}`);
     }
     async function refresh() {
