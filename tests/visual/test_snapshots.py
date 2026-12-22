@@ -313,6 +313,42 @@ def test_capture_live_images_workspace(chromium, kova):
     image.save(output, format="PNG", optimize=True)
 
 
+def test_capture_live_plugins_workspace(chromium, kova):
+    """Save a real browser capture of the first-class Plugins workspace for CI artifacts."""
+    from PIL import Image
+
+    context = chromium.new_context(
+        viewport={"width": 1600, "height": 1000},
+        device_scale_factor=1,
+        locale="en-US",
+        timezone_id="UTC",
+        color_scheme="dark",
+        reduced_motion="reduce",
+        service_workers="block",
+    )
+    try:
+        page = context.new_page()
+        open_screen(page, kova, "start", "dark")
+        page.wait_for_function("() => Boolean(window.KovaPlugins?.open)")
+        page.evaluate("() => window.KovaPlugins.open('discover')")
+        workspace = page.locator("#plugins-workspace")
+        workspace.wait_for(state="visible", timeout=15_000)
+        page.locator(".plugins-card").first.wait_for(state="visible", timeout=15_000)
+        page.evaluate("() => document.fonts.ready")
+        page.mouse.move(-1, -1)
+        screenshot = page.screenshot(animations="disabled", caret="hide")
+    finally:
+        context.close()
+
+    output = ARTIFACTS / "live-kova" / "plugins-workspace.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(BytesIO(screenshot)) as png:
+        image = png.convert("RGB")
+    assert image.size == (1600, 1000), f"Expected full app viewport, got {image.size}"
+    image.info.clear()
+    image.save(output, format="PNG", optimize=True)
+
+
 def test_bot_workspace_keeps_histories_separate(chromium, kova):
     from playwright.sync_api import expect
 

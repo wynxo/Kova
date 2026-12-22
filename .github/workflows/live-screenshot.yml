@@ -30,13 +30,16 @@ jobs:
       - name: Capture full Kova application viewport
         env:
           KOVA_VISUAL_REQUIRED: "1"
-        run: uv run --locked --group visual pytest -q -m visual tests/visual/test_snapshots.py::test_capture_live_images_workspace
+        run: >-
+          uv run --locked --group visual pytest -q -m visual
+          tests/visual/test_snapshots.py::test_capture_live_images_workspace
+          tests/visual/test_snapshots.py::test_capture_live_plugins_workspace
 
       - name: Upload full-window screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: kova-full-window-screenshot
-          path: test-results/visual/live-kova/images-workspace.png
+          path: test-results/visual/live-kova/*.png
           if-no-files-found: error
           retention-days: 7
