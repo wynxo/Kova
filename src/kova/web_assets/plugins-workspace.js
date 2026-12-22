@@ -498,8 +498,8 @@
       if (data.catalog.warning) setStatus(data.catalog.warning, 'warning');
     }
     async function load() {
-      const current = ++requestVersion;
       if (loading) return;
+      const current = ++requestVersion;
       loading = true;
       if (activeTab === 'discover' && !data.catalog) render();
       try {
