@@ -67,6 +67,14 @@ def test_literal_fallbacks_inside_var_calls_are_still_checked():
     ]
 
 
+def test_adjacent_css_declarations_are_all_scanned_without_skipping_semicolons():
+    css = ".card { padding: 8px; gap: 4px; margin: 2px; border-radius: 6px; }"
+    findings = style_tokens.scan_stylesheet(css, "src/kova/web_assets/card.css")
+    assert [item["property"] for item in findings] == [
+        "padding", "gap", "margin", "border-radius",
+    ]
+
+
 def test_compact_component_animation_declarations_are_detected():
     cases = [
         ("src/kova/web_assets/app.css", '.plan-in_progress .plan-mark::after { content:""; width:6px; height:6px; border-radius:50%; background:var(--fg-default); animation:pulse 1.4s ease-in-out infinite; }', "pulse 1.4s ease-in-out infinite"),
