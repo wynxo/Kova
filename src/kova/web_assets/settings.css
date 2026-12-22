@@ -231,12 +231,12 @@ body.settings-open { overflow: hidden; }
   cursor: pointer;
 }
 .settings-hosted p {
-  margin: 0 0 0 calc(16px + var(--space-2));
+  margin: 0 0 0 calc(var(--space-4) + var(--space-2));
   color: var(--fg-muted);
   font-size: var(--type-size-label);
   line-height: var(--type-leading-body);
 }
-.settings-hosted .btn { margin-left: calc(16px + var(--space-1)); }
+.settings-hosted .btn { margin-left: calc(var(--space-4) + var(--space-1)); }
 
 .settings-page :focus-visible { outline: 2px solid var(--accent-default); outline-offset: 2px; }
 

@@ -408,6 +408,8 @@ def test_bot_contact_snapshots(chromium, kova, theme, width, height):
             errors = []
             page.on("pageerror", lambda error: errors.append(error.message))
             open_screen(page, kova, "start", theme)
+            # Keep snapshots independent of persistent user/theme chat-shape preferences.
+            page.locator("html").evaluate("(root) => { root.dataset.bubbleShape = 'round'; }")
             menu = page.get_by_role("button", name="Toggle sidebar")
             contacts = page.locator(".bot-contacts")
             if width == 390:

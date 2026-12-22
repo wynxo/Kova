@@ -32,6 +32,12 @@ jobs:
       - name: Install dependencies
         run: uv sync
 
+      - name: Check generated design-token outputs
+        run: uv run python scripts/build_tokens.py --check
+
+      - name: Check app stylesheet design-token usage
+        run: uv run python scripts/check_style_tokens.py
+
       - name: Run the Windows installer tests
         if: runner.os == 'Windows'
         run: uv run pytest -q -rs tests/test_installers.py
