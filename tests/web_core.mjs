@@ -1539,7 +1539,10 @@ assert.ok(extensionDialog.textContent.includes('http://127.0.0.1:8188'), 'entry 
 assert.ok(extensionDialog.textContent.includes('Prompts and images stay on the configured local server.'), 'entry details disclose data handling');
 assert.ok(extensionDialog.textContent.includes('MIT'), 'entry details expose the license');
 assert.ok(extensionDialog.textContent.includes('Initial release.'), 'entry details expose the changelog');
-assert.ok(extensionDialog.textContent.includes('0.5.0'), 'entry details expose Kova compatibility');
+assert.ok(extensionDialog.textContent.includes('https://example.test/image-tools'), 'entry details expose the repository');
+assert.ok(extensionDialog.textContent.includes('https://example.test'), 'entry details expose the homepage');
+assert.ok(extensionDialog.textContent.includes('0.5.0'), 'entry details expose minimum Kova compatibility');
+assert.ok(extensionDialog.textContent.includes('1.x'), 'entry details expose maximum Kova compatibility');
 const detailSummaries = walk(extensionDialog).filter(node => node.tagName === 'summary' && node.textContent === 'Full details');
 assert.ok(detailSummaries.length >= 1, 'catalog entries have an accessible native details view');
 const marketplaceSearch = walk(extensionDialog).find(node => node.tagName === 'input' && node.getAttribute('aria-label') === 'Search the marketplace');
