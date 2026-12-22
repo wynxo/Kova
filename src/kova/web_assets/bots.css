@@ -519,7 +519,7 @@ html[data-motion="full"] :is(.bot-contact, .bot-chat-identity)[data-state="worki
 }
 
 /* Thread header */
-.app-bots .bot-chat-identity .bot-avatar { --bot-avatar-size: var(--space-9); }
+.app-bots .bot-chat-identity .bot-avatar { --bot-avatar-size: calc(var(--space-8) + var(--space-1)); }
 .bot-chat-identity[data-state] .bot-chat-model { display: flex; align-items: baseline; }
 .bot-chat-identity[data-state] .bot-chat-model { color: var(--fg-default); }
 .bot-work-actions { gap: var(--space-0-5, var(--space-0-5)); }
