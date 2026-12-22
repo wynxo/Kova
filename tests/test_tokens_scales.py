@@ -75,5 +75,5 @@ def test_workbench_composition_uses_generated_scale_tokens() -> None:
     used = set(SCALE_REFERENCE.findall(composition))
     assert used, "Workbench composition should use the shared scale tokens"
     assert used <= declared, f"Workbench uses undefined tokens: {sorted(used - declared)}"
-    assert not re.search(r"border-radius:\\s*[0-9.]+(?:px|rem)", composition), \\
+    assert not re.search(r"border-radius:\s*[0-9.]+(?:px|rem)", composition), \\
         "Workbench composition hard-codes a radius; use a radius token"
