@@ -660,7 +660,7 @@ html[data-shell="workbench"] .message.assistant > .message-label .avatar {
 html[data-shell="workbench"] .message.assistant > .message-body > .markdown {
   max-width: min(72ch, 100%);
   font-size: var(--type-size-body-comfortable);
-  line-height: 1.68;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] .message.assistant > .message-body > :is(.tool-card, .approval-card, .plan-view, .changes-card, .agent-tree) {
   max-width: min(76ch, 100%);
@@ -706,7 +706,7 @@ html[data-shell="workbench"] #welcome-greeting {
   max-width: 48ch;
   margin: 0;
   font-size: var(--type-size-body-comfortable);
-  line-height: 1.65;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] .trace-legend {
   grid-area: legend;
@@ -750,7 +750,7 @@ html[data-shell="workbench"] .trace-legend li span {
   max-width: none;
   color: var(--fg-muted);
   font-size: var(--type-size-label);
-  line-height: 1.45;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] .welcome .starters {
   grid-area: starters;
@@ -792,7 +792,7 @@ html[data-shell="workbench"] .compose-wrap {
 html[data-shell="workbench"] .composer {
   padding: var(--space-1);
   border: 1px solid var(--border-strong);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--bg-surface);
   box-shadow: none;
 }
@@ -807,7 +807,7 @@ html[data-shell="workbench"] .compose-row {
 html[data-shell="workbench"] #prompt {
   min-height: calc(var(--space-12) + var(--space-3));
   padding: var(--space-2) var(--space-2);
-  line-height: 1.55;
+  line-height: var(--type-leading-body);
 }
 html[data-shell="workbench"] :is(#send, #stop) {
   min-width: var(--space-10);
