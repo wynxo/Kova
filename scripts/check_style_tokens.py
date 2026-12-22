@@ -11,12 +11,10 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-CSS_ROOT = ROOT / "src" / "kova" / "web_assets"
 EXCEPTIONS_PATH = ROOT / "design" / "style-token-exceptions.json"
 GENERATED = "src/kova/web_assets/tokens.css"
 
