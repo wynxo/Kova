@@ -33,6 +33,7 @@
     },
     {
       "name": "morning-briefing",
+      "featured": true,
       "kind": "plugin",
       "version": "0.1.0",
       "description": "One short summary of reminders, overnight jobs and memory changes, with a focus for the day. Adds /briefing.",
@@ -165,6 +166,7 @@
     },
     {
       "name": "tutor",
+      "featured": true,
       "kind": "bot",
       "version": "0.1.0",
       "description": "Teaches a topic step by step, checks you understood, and can set practice reminders. Chat with @tutor.",
@@ -231,6 +233,7 @@
     },
     {
       "name": "images",
+      "featured": true,
       "kind": "plugin",
       "version": "0.1.1",
       "description": "Generate pictures in chat with Kova's local image engine or an explicitly configured image server. Adds /imagine.",
