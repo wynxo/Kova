@@ -182,6 +182,7 @@ def test_legacy_catalog_entries_default_optional_metadata_to_empty():
     assert item.capabilities == item.dependencies == item.network == []
     assert not any((item.license, item.repository, item.min_kova, item.max_kova,
                     item.data_handling, item.changelog))
+    assert item.added_at == ""
 
 
 # -- parsing ----------------------------------------------------------------------
