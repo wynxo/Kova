@@ -152,7 +152,7 @@ silently misrepresenting its permissions or compatibility.
 | `featured` | no | `true` places the entry in the Marketplace's curated Featured section; defaults to `false` |
 | `added_at` | no | ISO calendar date (`YYYY-MM-DD`) when the entry first appeared in this catalog; used for Recently added ordering |
 | `category` | no | one of `image-generation`, `image-editing`, `model-providers`, `tools-integrations`, `productivity-automation`, `developer-tools`, `skills-workflows`, `ui-extensions` or `other`; used for category filtering |
-| `hosting` | no | `local`, `hosted` or `configurable`; describes where the extension service runs. Omitted values remain undisclosed rather than guessed |
+| `hosting` | no | `local`, `hosted` or `configurable`; describes where the capability backend runs. `configurable` means the active model or configured service decides whether execution is local or hosted. Omitted values remain undisclosed rather than guessed |
 | `status` | no | `available` (default) or `coming-soon` (listed, not installable) |
 | `issue` | no | the Kova issue that tracks a coming-soon entry |
 
