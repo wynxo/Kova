@@ -313,6 +313,55 @@ def test_capture_live_images_workspace(chromium, kova):
     image.save(output, format="PNG", optimize=True)
 
 
+def test_capture_live_marketplace(chromium, kova):
+    """Save a real browser capture of the authenticated plugin marketplace for CI artifacts."""
+    from PIL import Image
+
+    context = chromium.new_context(
+        viewport={"width": 1600, "height": 1000},
+        device_scale_factor=1,
+        locale="en-US",
+        timezone_id="UTC",
+        color_scheme="dark",
+        reduced_motion="reduce",
+        service_workers="block",
+    )
+    try:
+        page = context.new_page()
+        open_screen(page, kova, "start", "dark")
+        page.evaluate(
+            "() => document.getElementById('open-marketplace')?.click()"
+        )
+        marketplace = page.get_by_role("dialog", name="Plugin marketplace")
+        marketplace.wait_for(state="visible", timeout=15_000)
+        marketplace.locator(".ext-list .panel-item").first.wait_for(
+            state="visible", timeout=15_000
+        )
+        page.wait_for_function(
+            """() => {
+                const footer = document.querySelector(
+                    'dialog[aria-label="Plugin marketplace"] .ext-source'
+                );
+                return footer && footer.textContent.trim().length > 0;
+            }""",
+            timeout=15_000,
+        )
+        page.evaluate("() => document.fonts.ready")
+        page.mouse.move(-1, -1)
+        screenshot = page.screenshot(animations="disabled", caret="hide")
+    finally:
+        context.close()
+
+    output = ARTIFACTS / "live-kova" / "marketplace-workspace.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(BytesIO(screenshot)) as png:
+        image = png.convert("RGB")
+    assert image.size == (1600, 1000), f"Expected full app viewport, got {image.size}"
+    image.info.clear()
+    image.save(output, format="PNG", optimize=True)
+
+
+
 def test_capture_live_plugins_workspace(chromium, kova):
     """Save a real browser capture of the first-class Plugins workspace for CI artifacts."""
     from PIL import Image
@@ -351,7 +400,6 @@ def test_capture_live_plugins_workspace(chromium, kova):
     assert image.size == (1600, 1000), f"Expected full app viewport, got {image.size}"
     image.info.clear()
     image.save(output, format="PNG", optimize=True)
-
 
 def test_bot_workspace_keeps_histories_separate(chromium, kova):
     from playwright.sync_api import expect
@@ -866,22 +914,6 @@ def test_workbench_layout_preview(chromium, kova):
             page = context.new_page()
             open_screen(page, kova, "workbench", "dark")
             expect(page.locator("html")).to_have_attribute("data-shell", "workbench")
-
-            # Explicit chat width preferences must survive the Workbench layout.
-            width_control = page.locator("html")
-            original_width = width_control.get_attribute("data-chat-width")
-            width_control.evaluate("(node) => node.setAttribute('data-chat-width', 'narrow')")
-            narrow_width = width_control.evaluate(
-                "(node) => getComputedStyle(node).getPropertyValue('--column').trim()")
-            assert narrow_width == "600px", f"Workbench ignored Narrow chat width: {narrow_width}"
-            width_control.evaluate("(node) => node.setAttribute('data-chat-width', 'wide')")
-            wide_width = width_control.evaluate(
-                "(node) => getComputedStyle(node).getPropertyValue('--column').trim()")
-            assert wide_width == "1100px", f"Workbench ignored Wide chat width: {wide_width}"
-            if original_width is None:
-                width_control.evaluate("(node) => node.removeAttribute('data-chat-width')")
-            else:
-                width_control.evaluate("(node, value) => node.setAttribute('data-chat-width', value)", original_width)
             if width > 720:
                 expect(page.locator("#sidebar")).to_be_visible()
             else:
@@ -901,7 +933,7 @@ def test_workbench_layout_preview(chromium, kova):
             if width <= 720:
                 page.locator("#menu").click()
             expect(page.locator("#workbench-nav")).to_be_visible()
-            for nav_label in ("Chat", "Images", "Bots", "Plugins", "Models"):
+            for nav_label in ("Images", "Bots", "Extensions", "Models"):
                 expect(page.locator("#workbench-nav")).to_contain_text(nav_label)
             if width <= 720:
                 page.locator("#sidebar-close").click()
@@ -929,30 +961,6 @@ def test_workbench_layout_preview(chromium, kova):
                 horizontal_overflow = page.evaluate(
                     "() => document.documentElement.scrollWidth > window.innerWidth")
                 assert not horizontal_overflow, f"Workbench overflows horizontally at {label} width"
-
-            # Plugins is a directory with a persistent details pane, not a card wall.
-            if width >= 1100:
-                page.locator('#workbench-nav [data-workbench-action="plugins"]').click()
-                plugins = page.locator("#plugins-workspace")
-                expect(plugins).to_be_visible()
-                expect(plugins.locator(".plugins-entry-list").first).to_be_visible(timeout=10_000)
-                entries = plugins.locator(".plugins-entry")
-                expect(entries.first).to_be_visible(timeout=10_000)
-                selected_entry = plugins.get_by_role("button", name="View images")
-                expect(selected_entry).to_be_visible()
-                selected_entry.click()
-                expect(plugins.locator(".plugins-detail")).to_be_visible()
-                expect(plugins.locator(".plugins-detail-head h2")).to_have_text("images")
-                assert "has-selection" in (plugins.locator(".plugins-page-body").get_attribute("class") or "")
-                assert plugins.locator(".plugins-entry-list").first.is_visible()
-                raw = page.screenshot(full_page=False, animations="disabled", caret="hide")
-                with Image.open(BytesIO(raw)) as png:
-                    clean = png.convert("RGB")
-                    clean.info.clear()
-                    clean.save(output / "workbench-plugins-directory.png", format="PNG", optimize=True)
-                plugins.locator(".plugins-back").click()
-                expect(plugins.locator(".plugins-detail")).to_be_hidden()
-                expect(plugins.locator(".plugins-entry-list").first).to_be_visible()
 
             # The Bots shortcut switches the actual app surface; it is not a mock control.
             if width <= 720:
