@@ -1,5 +1,160 @@
 {
   "schema": 1,
-  "description": "Exact, count-limited exceptions for app stylesheet values that cannot reasonably use a shared design token.",
-  "exceptions": []
+  "description": "Exact, count-limited exceptions for app stylesheet values that cannot reasonably use a shared design token. New occurrences beyond the recorded count fail CI.",
+  "exceptions": [
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "animation",
+      "value": "spin .7s linear infinite",
+      "count": 1,
+      "reason": "The indeterminate spinner has a component-specific rotation cadence; the shared motion tokens are for interface transitions, not this continuous loop."
+    },
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "animation",
+      "value": "shimmer 1.8s linear infinite",
+      "count": 1,
+      "reason": "The skeleton shimmer needs a slow continuous sweep; changing it to the short interaction motion scale would visibly alter the loading cue."
+    },
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "animation",
+      "value": "pulse 1.4s ease-in-out infinite",
+      "count": 1,
+      "reason": "The in-progress plan indicator uses a continuous pulse cadence tied to its keyframes, not a transient UI transition."
+    },
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "animation-duration",
+      "value": ".01ms !important",
+      "count": 1,
+      "reason": "The reduced-motion media query uses the browser-recognized near-zero duration to suppress animation without disabling event completion."
+    },
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "transition-duration",
+      "value": ".01ms !important",
+      "count": 1,
+      "reason": "The reduced-motion media query uses the browser-recognized near-zero duration to suppress transitions for accessibility."
+    },
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "animation-duration",
+      "value": "1.2s !important",
+      "count": 1,
+      "reason": "The reduced-motion spinner is intentionally slowed rather than removed so activity remains perceivable without rapid rotation."
+    },
+    {
+      "path": "src/kova/web_assets/app.css",
+      "property": "animation",
+      "value": "spin 1.2s linear infinite !important",
+      "count": 1,
+      "reason": "The reduced-motion spinner uses a deliberately slow, continuous linear indicator instead of the normal fast spinner."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation",
+      "value": "bot-spin .9s linear infinite",
+      "count": 1,
+      "reason": "This bot-running ring is a continuous status indicator with its own rotation cadence, separate from interaction transitions."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation",
+      "value": "bot-dot 1.2s var(--motion-ease-standard) infinite",
+      "count": 1,
+      "reason": "The three-dot typing indicator needs a continuous cycle synchronized with its staggered dots."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation-delay",
+      "value": ".15s",
+      "count": 1,
+      "reason": "This is the deliberate first stagger interval between typing dots, not a shared interface transition."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation-delay",
+      "value": ".3s",
+      "count": 1,
+      "reason": "This is the deliberate second stagger interval between typing dots, not a shared interface transition."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation",
+      "value": "bot-look 2.4s var(--motion-ease-standard) infinite",
+      "count": 1,
+      "reason": "The character-eye look animation is a slow repeating personality loop; its cadence is not a transient UI motion."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation",
+      "value": "bot-float 4.8s var(--blink-delay, 0s) ease-in-out infinite",
+      "count": 1,
+      "reason": "The roster character float is intentionally subtle and slow; the per-character delay is independently configured."
+    },
+    {
+      "path": "src/kova/web_assets/bots.css",
+      "property": "animation",
+      "value": "bot-arrive 520ms calc(var(--i, 0) * 45ms) cubic-bezier(.16, 1, .3, 1) both",
+      "count": 1,
+      "reason": "The roster arrival uses a bespoke spring-like easing and per-item stagger so the sequence reads as one entrance."
+    },
+    {
+      "path": "src/kova/web_assets/thinking.css",
+      "property": "animation",
+      "value": "thinking-bolt 2.4s ease-in-out infinite",
+      "count": 1,
+      "reason": "The thunderstorm indicator is a bespoke looping illustration; the duration is tuned to its keyframe sequence."
+    },
+    {
+      "path": "src/kova/web_assets/thinking.css",
+      "property": "animation",
+      "value": "thinking-orbit 2.6s linear infinite",
+      "count": 1,
+      "reason": "The orbit indicator relies on a continuous linear rotation; changing its timing or easing would change the illustration."
+    },
+    {
+      "path": "src/kova/web_assets/thinking.css",
+      "property": "animation",
+      "value": "thinking-collide-a 2.6s ease-in-out infinite",
+      "count": 1,
+      "reason": "The collision indicator uses coordinated keyframes and a bespoke loop duration."
+    },
+    {
+      "path": "src/kova/web_assets/thinking.css",
+      "property": "animation",
+      "value": "thinking-collide-b 2.6s ease-in-out infinite",
+      "count": 1,
+      "reason": "The second collision dot must share the first dot's custom loop duration to meet at the same time."
+    },
+    {
+      "path": "src/kova/web_assets/thinking.css",
+      "property": "animation",
+      "value": "thinking-breathe 3.2s ease-in-out infinite",
+      "count": 1,
+      "reason": "The breathing illustration is intentionally slow and uses its own opacity/scale rhythm."
+    },
+    {
+      "path": "src/kova/web_assets/thinking.css",
+      "property": "animation",
+      "value": "thinking-charge 2.8s ease-in-out infinite",
+      "count": 1,
+      "reason": "The charging illustration uses a bespoke fill cycle matched to its keyframes."
+    },
+    {
+      "path": "src/kova/web_assets/markdown.css",
+      "property": "margin-left",
+      "value": ".32em",
+      "count": 1,
+      "reason": "The inline marker indent is relative to the surrounding font size so nested markdown lists remain optically aligned at every text scale."
+    },
+    {
+      "path": "src/kova/web_assets/settings.css",
+      "property": "padding",
+      "value": "0 .1em",
+      "count": 1,
+      "reason": "This small inline padding is font-relative inside a settings label; a fixed grid token would change the optical inset at different text sizes."
+    }
+  ]
 }
