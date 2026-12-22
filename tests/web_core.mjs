@@ -1548,6 +1548,7 @@ assert.ok(sort, 'the marketplace exposes sorting');
 sort.value = 'name-asc'; sort.onchange();
 const sortedText = extensionDialog.textContent;
 assert.ok(sortedText.indexOf('Featured') < sortedText.indexOf('image-tools'), 'featured entries are grouped first');
+assert.ok(sortedText.indexOf('image-tools') < sortedText.indexOf('explain-error'), 'featured entries precede the Explore entries');
 assert.ok(sortedText.indexOf('explain-error') < sortedText.indexOf('tutor'), 'A–Z sorts entries within the Explore group');
 sort.value = 'default'; sort.onchange();
 const categoryButtons = buttons(extensionDialog);
