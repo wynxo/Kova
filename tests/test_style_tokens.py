@@ -67,6 +67,20 @@ def test_literal_fallbacks_inside_var_calls_are_still_checked():
     ]
 
 
+def test_compact_component_animation_declarations_are_detected():
+    cases = [
+        ("src/kova/web_assets/app.css", '.plan-in_progress .plan-mark::after { content:""; width:6px; height:6px; border-radius:50%; background:var(--fg-default); animation:pulse 1.4s ease-in-out infinite; }', "pulse 1.4s ease-in-out infinite"),
+        ("src/kova/web_assets/thinking.css", '[data-thinking="thunderstorm"] .thinking-bolt { display:block; animation:thinking-bolt 2.4s ease-in-out infinite; }', "thinking-bolt 2.4s ease-in-out infinite"),
+        ("src/kova/web_assets/thinking.css", '[data-thinking="orbit"] .thinking-orbit { display:block; animation:thinking-orbit 2.6s linear infinite; }', "thinking-orbit 2.6s linear infinite"),
+        ("src/kova/web_assets/thinking.css", '[data-thinking="charge"] .thinking-fill { display:block; animation:thinking-charge 2.8s ease-in-out infinite; }', "thinking-charge 2.8s ease-in-out infinite"),
+    ]
+    for path, css, expected in cases:
+        findings = style_tokens.scan_stylesheet(css, path)
+        assert len(findings) == 1, (path, findings)
+        assert findings[0]["property"] == "animation"
+        assert findings[0]["value"] == expected
+
+
 def test_allowlist_is_exact_counted_and_reports_new_occurrences(tmp_path):
     css_root = tmp_path / "src" / "kova" / "web_assets"
     css_root.mkdir(parents=True)
