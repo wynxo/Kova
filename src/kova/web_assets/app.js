@@ -3942,7 +3942,7 @@
         return;
       }
       list.replaceChildren();
-      const filtered = search.value.trim() !== '' || filterKind !== 'all' || categoryFilter.value !== 'all';
+      const filtered = search.value.trim() !== '' || (tab === 'marketplace' && (filterKind !== 'all' || categoryFilter.value !== 'all'));
       if (tab === 'installed') {
         const shownPlugins = data.plugins.filter(plugin => matches(plugin.name, plugin.description));
         const shownSkills = data.skills.filter(skill => matches(skill.name, skill.description, skill.origin, skill.plugin));
