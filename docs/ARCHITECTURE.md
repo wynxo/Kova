@@ -209,7 +209,7 @@ cookie, so a route added to the router is authenticated by construction.
 | `POST /images/models/{model_id}/install` | token or session | download and verify an image model (and a pinned engine, when one exists), stream SSE |
 | `DELETE /images/models/{model_id}` | token or session | delete an image model's files, keeping files another model shares |
 | `PUT /images/active` | token or session | choose which installed image model draws |
-| `POST /images/generate` | token or session | draw one picture locally and save it in Kova Files/Images |
+| `POST /images/generate` | token or session | generate through the selected image backend and save the validated result in Kova Files/Images |
 | `GET /images/gallery` | token or session | saved pictures, newest first, with their prompts and settings |
 | `GET /images/files/{name}` | token or session | one saved picture, confined to the Images folder |
 | `DELETE /images/files/{name}` | token or session | delete one saved picture and its settings file |
@@ -225,6 +225,26 @@ cookie, so a route added to the router is authenticated by construction.
 | `GET/POST /reminders` | token or session | list / add reminders |
 | `DELETE /reminders/{rid}` | token or session | delete a reminder |
 | `GET /usage` | token or session | tokens, estimated spend and speed per day and model (`?days=`), plus the monthly budget |
+
+### Image backend contract
+
+`image_gen.ImageBackend` is the provider-neutral contract for capability
+reporting, generate/edit requests, progress hooks, cancellation and result
+metadata. `LocalStableDiffusionBackend` adapts the bundled or explicitly chosen
+`sd-server`; `OpenAICompatibleImageBackend` adapts only the endpoint already
+stored in `[images] server`. The selection reads configuration and performs no
+probe or destination change.
+
+`GET /images` returns the selected backend's capability declaration. The Images
+workspace uses it to show only supported controls. Today, local generation
+supports seed, steps and negative prompts; the OpenAI-compatible generation
+adapter supports prompt and size. Neither current adapter claims editing,
+provider-side progress or per-request cancellation. In particular, closing an
+HTTP stream is not treated as proof that a remote server stopped generation.
+
+Images are always validated and saved in the local Kova gallery. In configured
+server mode, however, prompts are sent to the configured endpoint, which may be
+remote. The shared `egress` transport enforces Local only on every request.
 
 **Phone routes** (`src/kova/pairing.py`). These also carry `require_local`, so
 they are refused on the LAN listener: a paired phone can chat, but never manage
