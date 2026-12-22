@@ -27,7 +27,7 @@ kova skills rm explain-error
 
 In the desktop and web app, the **Plugin marketplace** separates discovery from management:
 
-- **Marketplace**: browse all catalog plugins, skills and bots together; search across names, descriptions, authors and tags; filter by extension type; inspect the declared permissions and source; then review a checksum-verified preview before confirming installation or update.
+- **Marketplace**: browse all catalog plugins, skills and bots together, with curated Featured and Recently added sections; search across names, descriptions, authors and tags; filter by extension type; inspect the declared permissions and source; then review a checksum-verified preview before confirming installation or update.
 - **Installed**: manage enabled plugins and every skill with its origin. Disable or remove plugins here; edit or delete skills that are not owned by a plugin.
 - **Themes**: browse and preview visual themes.
 
@@ -108,7 +108,7 @@ offline:
 
 Schema 1 accepts optional marketplace detail fields while remaining compatible with older
 indexes. Entries may declare `capabilities`, `dependencies`, `network` destinations,
-`license`, `repository`, `min_kova` / `max_kova`, `data_handling` and `changelog`.
+`license`, `repository`, `min_kova` / `max_kova`, `data_handling`, `changelog` the `featured` flag and `added_at` date.
 Missing fields remain empty; invalid types cause that entry to be skipped rather than
 silently misrepresenting its permissions or compatibility.
 
@@ -122,6 +122,8 @@ silently misrepresenting its permissions or compatibility.
       "version": "0.1.0",
       "description": "One or two sentences.",
       "author": "Kova",
+      "featured": true,
+      "added_at": "2026-11-14",
       "homepage": "https://example.com/clipboard",
       "source": {
         "url": "https://example.com/clipboard-0.1.0.tar.gz",
@@ -145,6 +147,8 @@ silently misrepresenting its permissions or compatibility.
 | `description`, `author`, `homepage` | no | shown in search and on the card |
 | `permissions` | no | a plain-language summary; the real list is read from the plugin itself at install time |
 | `tags` | no | words for search |
+| `featured` | no | `true` places the entry in the Marketplace's curated Featured section; defaults to `false` |
+| `added_at` | no | ISO calendar date (`YYYY-MM-DD`) when the entry first appeared in this catalog; used for Recently added ordering |
 | `status` | no | `available` (default) or `coming-soon` (listed, not installable) |
 | `issue` | no | the Kova issue that tracks a coming-soon entry |
 
