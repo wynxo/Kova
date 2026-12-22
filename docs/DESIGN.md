@@ -229,7 +229,10 @@ In CSS the semantic layer is resolved to theme-free custom properties, so a comp
 
 ### Type, space, shape, motion
 
-- Type scale: 12 / 14 / 16 / 18 / 21 / 24 / 36px. Body is 14px, replies 16px. Never below 12px.
+- Type scale: micro 10px, small 11px, controls 13.5px, body 14px, comfortable 16px,
+  title 18px, lead 21px, heading 24px, display 36px. Use the micro/small sizes only
+  for compact numeric indicators and deliberately dense metadata; ordinary reading text
+  stays at 12px or larger.
 - Reading measure: `--type-measure-prose` (66ch) for prose, `--type-measure-chat` (80ch) for chat.
 - Spacing is a 4px grid: `--space-1` … `--space-12`. Use `--space-0-5` for hairlines.
 - Radii: `--radius-sm` (controls), `--radius-md` (panels), `--radius-lg` (sheets), `--radius-pill`.
