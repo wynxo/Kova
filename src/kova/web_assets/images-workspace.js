@@ -220,7 +220,7 @@
       modelsGrid.replaceChildren();
       const rows = status && status.models || [];
       modelsNote.textContent = !backendUsesLocalModel()
-        ? 'The configured server is active. These local models are not used while the server override is configured.'
+        ? 'The selected backend does not use these local image models.'
         : 'Choose a model that fits this computer. Downloads begin only after you press Install.';
       for (const model of rows) {
         const card = node('article', 'images-model-card');
