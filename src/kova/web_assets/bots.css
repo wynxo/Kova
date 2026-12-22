@@ -445,7 +445,7 @@ html[data-motion="full"] .bot-work-step[data-state="running"] .bot-work-indicato
   gap: var(--space-3);
   min-height: calc(var(--space-12) + var(--space-3));
   padding: var(--space-2) var(--space-2);
-  transition: background-color var(--motion-fast, 120ms) var(--motion-ease-standard, ease-out);
+  transition: background-color var(--motion-fast) var(--motion-ease-standard);
 }
 .bot-open .bot-avatar { --bot-avatar-size: calc(var(--space-10) + var(--space-1)); }
 .bot-open:hover { background: color-mix(in oklab, var(--bg-raised) 60%, transparent); }
@@ -497,9 +497,9 @@ html[data-motion="full"] :is(.bot-contact, .bot-chat-identity)[data-state="worki
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
-  gap: 1px;
+  gap: 1px; /* Intentional hairline between adjacent avatar tiles; no 1px spacing token. */
   place-items: center;
-  padding: 4px;
+  padding: var(--space-1);
   border-radius: var(--radius-md);
   background: var(--bg-raised);
   color: var(--fg-muted);
@@ -513,7 +513,7 @@ html[data-motion="full"] :is(.bot-contact, .bot-chat-identity)[data-state="worki
 .bot-group-avatar[data-count="1"] { grid-template-columns: 1fr; }
 .bot-group-more {
   color: var(--fg-muted);
-  font-size: 10px;
+  font-size: var(--type-size-label);
   font-weight: 680;
   font-variant-numeric: tabular-nums;
 }
@@ -528,13 +528,13 @@ html[data-motion="full"] :is(.bot-contact, .bot-chat-identity)[data-state="worki
   inset-block-start: 0;
   inset-inline-end: -4px;
   min-width: 16px;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--fg-default);
   color: var(--bg-base);
-  font-size: 10px;
+  font-size: var(--type-size-label);
   font-weight: 680;
-  line-height: 16px;
+  line-height: var(--type-leading-tight);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -573,13 +573,13 @@ html[data-motion="full"] :is(.bot-contact, .bot-chat-identity)[data-state="worki
   border-radius: var(--radius-lg);
   color: var(--fg-default);
   text-align: start;
-  transition: background-color var(--motion-fast, 120ms) var(--motion-ease-standard, ease-out);
+  transition: background-color var(--motion-fast) var(--motion-ease-standard);
 }
 .bot-roster-open .bot-avatar {
   --bot-avatar-size: 64px;
   margin-block-end: var(--space-2);
   font-size: var(--type-size-title);
-  transition: transform var(--motion-base, 200ms) cubic-bezier(.2, .8, .2, 1);
+  transition: transform var(--motion-base) var(--motion-ease-standard);
 }
 .bot-roster-open:hover:not(:disabled) { background: var(--bg-surface); }
 html[data-motion="full"] .bot-roster-open:hover:not(:disabled) .bot-avatar { transform: translateY(-3px) rotate(-3deg); }
