@@ -168,6 +168,12 @@
       return status && status.engine && status.engine.source === 'server';
     }
 
+    function backendSupports(capability, fallback) {
+      const capabilities = status && status.backend && status.backend.capabilities;
+      return capabilities && typeof capabilities[capability] === 'boolean'
+        ? capabilities[capability] : fallback;
+    }
+
     function drawAllowed() {
       return Boolean(status && status.engine && status.engine.ready &&
         (serverBackend() || status.active) && !busy);
@@ -175,9 +181,15 @@
 
     function syncDraw() {
       const remote = serverBackend();
+      const supportsSeed = backendSupports('seed', !remote);
+      const supportsSteps = backendSupports('steps', !remote);
+      const supportsNegative = backendSupports('negative_prompt', !remote);
       drawHead.querySelector('.images-backend-label').textContent =
-        remote ? 'Configured image server' : 'Local generation';
-      advanced.hidden = !status || remote;
+        status && status.backend && status.backend.label || (remote ? 'Configured image server' : 'Local generation');
+      seedLabel.hidden = !supportsSeed;
+      stepsLabel.hidden = !supportsSteps;
+      negativeLabel.hidden = !supportsNegative;
+      advanced.hidden = !status || !(supportsSeed || supportsSteps || supportsNegative);
       generate.disabled = !drawAllowed() || !prompt.value.trim();
       size.replaceChildren();
       const activeModel = status && status.models && status.models.find(item => item.id === status.active);
@@ -372,7 +384,7 @@
       }
       const payload = {prompt: text};
       if (size.value) payload.size = size.value;
-      if (!serverBackend()) {
+      if (backendSupports('seed', !serverBackend())) {
         const seedText = seed.value.trim();
         if (seedText) {
           const value = Number(seedText);
@@ -382,6 +394,8 @@
           }
           payload.seed = value;
         }
+      }
+      if (backendSupports('steps', !serverBackend())) {
         const stepsText = steps.value.trim();
         if (stepsText) {
           const value = Number(stepsText);
@@ -391,6 +405,8 @@
           }
           payload.steps = value;
         }
+      }
+      if (backendSupports('negative_prompt', !serverBackend())) {
         const negativeText = negative.value.trim();
         if (negativeText.length > 2000) {
           setNotice('Keep the negative prompt under 2000 characters.', 'error');
@@ -407,7 +423,9 @@
       progressText.textContent = 'Generating image…';
       progressFill.style.width = '0%';
       setNotice(serverBackend()
-        ? 'Sending this prompt to the configured image server. It may be remote.'
+        ? (status && status.backend && status.backend.remote
+          ? 'Sending this prompt to the configured image server. It may be remote.'
+          : 'Sending this prompt to the configured loopback image server.')
         : 'Generating locally on this computer.');
       try {
         const row = await json(API + '/generate', {
