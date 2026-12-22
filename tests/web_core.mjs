@@ -133,7 +133,7 @@ const sandbox = {
       '/extensions/plugins': [{name: 'notes', version: '1.2.0', enabled: false, description: 'Notes helpers', author: 'Kova', source: 'catalog:notes', mcp: [], skills: [], commands: [], permissions: []}],
       '/extensions/skills': [],
       '/extensions/catalog': {source: 'bundled', bundled: true, warning: null, entries: [
-        {name: 'image-tools', kind: 'plugin', version: '0.1.0', description: 'Generate images with a configured backend.',
+        {name: 'image-tools', kind: 'plugin', version: '0.1.0', featured: true, description: 'Generate images with a configured backend.',
          author: 'Kova', tags: ['images'], permissions: ['Uses the configured image backend.'],
          capabilities: ['ComfyUI image backend'], dependencies: ['ComfyUI API proxy'],
          network: ['http://127.0.0.1:8188'], license: 'MIT', repository: 'https://example.test/image-tools',
@@ -1547,8 +1547,8 @@ const sort = walk(extensionDialog).find(node => node.tagName === 'select' && nod
 assert.ok(sort, 'the marketplace exposes sorting');
 sort.value = 'name-asc'; sort.onchange();
 const sortedText = extensionDialog.textContent;
-assert.ok(sortedText.indexOf('explain-error') < sortedText.indexOf('image-tools'));
-assert.ok(sortedText.indexOf('image-tools') < sortedText.indexOf('tutor'), 'A–Z sorts catalog entries by name');
+assert.ok(sortedText.indexOf('Featured') < sortedText.indexOf('image-tools'), 'featured entries are grouped first');
+assert.ok(sortedText.indexOf('explain-error') < sortedText.indexOf('tutor'), 'A–Z sorts entries within the Explore group');
 sort.value = 'default'; sort.onchange();
 const categoryButtons = buttons(extensionDialog);
 const skillsFilter = categoryButtons.find(button => button.textContent === 'Skills');
