@@ -219,7 +219,7 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
         raise CatalogError(f"{name}: featured must be true or false")
     added_at = _text(raw, "added_at")
     if added_at:
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", added_at):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", added_at):
             raise CatalogError(f"{name}: added_at must be an ISO date (YYYY-MM-DD)")
         try:
             date.fromisoformat(added_at)
