@@ -1030,7 +1030,7 @@ dialog.ext-dialog { width:min(640px, calc(100vw - 24px)); }
     position:fixed; inset:0 auto 0 0; z-index:50; width:min(300px, 86vw);
     padding-top:max(var(--space-3), env(safe-area-inset-top)); padding-bottom:max(calc(var(--space-2) + var(--space-0-5)), env(safe-area-inset-bottom));
     transform:translateX(-102%); visibility:hidden; box-shadow:0 8px 24px color-mix(in srgb, var(--bg-overlay) 50%, transparent);
-    transition:transform var(--motion-slow) var(--motion-ease-standard), visibility var(--motion-instant) linear var(--motion-slow);
+    transition:transform var(--motion-slow) var(--motion-ease-standard), visibility var(--motion-instant) var(--motion-ease-linear) var(--motion-slow);
   }
   .sidebar-open #sidebar { transform:none; visibility:visible; transition:transform var(--motion-slow) var(--motion-ease-standard); }
   #backdrop { display:block; position:fixed; inset:0; z-index:40; background:var(--bg-overlay); animation:fade var(--motion-slow); }
