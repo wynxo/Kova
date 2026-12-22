@@ -118,6 +118,7 @@ class Entry:
     data_handling: str = ""
     changelog: str = ""
     status: str = "available"
+    featured: bool = False
     issue: int | None = None
 
     @property
@@ -133,7 +134,7 @@ class Entry:
                 "network": list(self.network), "license": self.license,
                 "repository": self.repository, "min_kova": self.min_kova,
                 "max_kova": self.max_kova, "data_handling": self.data_handling,
-                "changelog": self.changelog, "status": self.status, "issue": self.issue}
+                "changelog": self.changelog, "status": self.status, "featured": self.featured, "issue": self.issue}
 
     def matches(self, query: str) -> bool:
         words = query.casefold().split()
@@ -210,6 +211,9 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
             raise CatalogError(f"{name}: source.url is required")
         if not _SHA_RE.match(sha):
             raise CatalogError(f"{name}: source.sha256 must be 64 hex characters")
+    featured = raw.get("featured", False)
+    if not isinstance(featured, bool):
+        raise CatalogError(f"{name}: featured must be true or false")
     issue = raw.get("issue")
     if issue is not None and not (isinstance(issue, int) and not isinstance(issue, bool)):
         raise CatalogError(f"{name}: issue must be a number")
@@ -225,7 +229,7 @@ def parse_entry(raw: object, *, kinds: tuple[str, ...] = KINDS) -> Entry:
                  license=_text(raw, "license"), repository=_text(raw, "repository"),
                  min_kova=min_kova, max_kova=max_kova,
                  data_handling=_text(raw, "data_handling"), changelog=_text(raw, "changelog"),
-                 status=status, issue=issue)
+                 status=status, featured=featured, issue=issue)
 
 
 def parse_index(data: object, source: str, *, kinds: tuple[str, ...] = KINDS) -> Catalog:
