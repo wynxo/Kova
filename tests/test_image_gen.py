@@ -493,6 +493,60 @@ def test_status_rates_every_model(http, monkeypatch):
     assert {row["id"] for row in body["models"]} == {m.id for m in image_gen.CATALOG}
     assert body["active"] is None and body["enabled"] is False
     assert set(body["hardware"]) == {"gpu", "vram_bytes", "ram_bytes", "free_disk", "os"}
+    assert body["backend"]["id"] == "stable-diffusion.cpp"
+    assert body["backend"]["capabilities"]["seed"] is True
+    assert body["backend"]["capabilities"]["image_editing"] is False
+
+def test_image_backend_contract_reports_capabilities_without_probing_network(engine_home):
+    cfg, _ = engine_home
+    engine = image_gen.ImageEngine(cfg)
+
+    local = image_gen.select_backend(cfg, engine).capabilities
+    assert local.id == "stable-diffusion.cpp"
+    assert local.remote is False
+    assert local.seed and local.steps and local.negative_prompt
+    assert local.image_editing is False
+    assert local.progress is False and local.cancellation is False
+
+    cfg.images_server = "https://images.example"
+    configured = image_gen.select_backend(cfg, engine).capabilities
+    assert configured.id == "openai-compatible"
+    assert configured.remote is True
+    assert configured.seed is False and configured.steps is False
+    assert configured.negative_prompt is False and configured.image_editing is False
+    assert configured.progress is False and configured.cancellation is False
+
+    cfg.images_server = "http://127.0.0.1:1234"
+    loopback = image_gen.select_backend(cfg, engine).capabilities
+    assert loopback.remote is False
+    assert loopback.id == "openai-compatible"
+
+
+def test_backends_explicitly_reject_unsupported_edit_progress_and_cancellation(engine_home):
+    cfg, _ = engine_home
+    cfg.images_server = "https://images.example"
+    requests = []
+    engine = image_gen.ImageEngine(
+        cfg, transport=httpx.MockTransport(lambda request: requests.append(request)
+                                            or httpx.Response(200, json={"data": []})))
+    backend = image_gen.select_backend(cfg, engine)
+
+    async def run():
+        edit = image_gen.ImageGenerationRequest(
+            prompt="edit this", operation="edit", source_image=b"reference")
+        with pytest.raises(image_gen.ImageGenError, match="does not support image editing"):
+            await backend.edit(edit)
+        with pytest.raises(image_gen.ImageGenError, match="does not report generation progress"):
+            await backend.generate(
+                image_gen.ImageGenerationRequest(prompt="a fox"),
+                on_progress=lambda event: None,
+            )
+        assert await backend.cancel("request-1") is False
+
+    asyncio.run(run())
+    assert requests == []
+
+
 
 
 def test_image_model_removal_serializes_with_engine_use(http, monkeypatch):
