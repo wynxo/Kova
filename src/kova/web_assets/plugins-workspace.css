@@ -1,5 +1,7 @@
 /* Plugins is a directory: compact entries first, verified detail beside them. */
 .plugins-workspace {
+  container-name:plugins-directory;
+  container-type:inline-size;
   display:flex;
   flex:1 1 auto;
   flex-direction:column;
@@ -142,6 +144,10 @@ body.plugins-workspace-open main > :not(#plugins-workspace) { display:none !impo
 .plugins-empty p { max-width:48ch; margin:0; color:var(--fg-muted); font-size:var(--type-size-body); line-height:var(--type-leading-body); }
 .plugins-placeholder { color:var(--fg-muted); }
 .plugins-workspace button:disabled { opacity:.5; cursor:not-allowed; }
+@container plugins-directory (max-width:860px) {
+  .plugins-page-body.has-selection { grid-template-columns:minmax(0,1fr); }
+  .plugins-detail { position:static; max-height:none; }
+}
 @media (max-width:1000px) {
   .plugins-page-body.has-selection { grid-template-columns:minmax(0,1fr); }
   .plugins-detail { position:static; max-height:none; }
