@@ -338,8 +338,9 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     assert "event.type === 'error'" in script
     assert "event.type === 'done'" in script
     assert "event.type === 'done' && event.model === model.id" in script
-    assert "configured image server" in script
-    assert "may be on another computer" in script
+    assert "Configured image server" in script
+    assert "selected remote image backend" in script
+    assert "generated files are saved in the local gallery" in script
     assert "var(--" in css
     assert "--status-error" not in css and "--radius-full" not in css
     assert COLOUR_LITERAL.findall(without_comments(css)) == [], "Images CSS must use design tokens only"
