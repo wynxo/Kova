@@ -888,6 +888,7 @@ class ImageBackendCapabilities:
     id: str
     label: str
     remote: bool
+    uses_local_model: bool
     seed: bool
     steps: bool
     negative_prompt: bool
@@ -900,6 +901,7 @@ class ImageBackendCapabilities:
             "id": self.id,
             "label": self.label,
             "remote": self.remote,
+            "uses_local_model": self.uses_local_model,
             "capabilities": {
                 "seed": self.seed,
                 "steps": self.steps,
@@ -980,6 +982,7 @@ class LocalStableDiffusionBackend:
             id="stable-diffusion.cpp",
             label="Local stable-diffusion.cpp",
             remote=False,
+            uses_local_model=True,
             seed=True,
             steps=True,
             negative_prompt=True,
@@ -1042,6 +1045,7 @@ class OpenAICompatibleImageBackend:
             id="openai-compatible",
             label="Configured image server",
             remote=not is_loopback_url(self.url),
+            uses_local_model=False,
             seed=False,
             steps=False,
             negative_prompt=False,
