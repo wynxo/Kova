@@ -24,8 +24,15 @@
   --motion-base: 180ms;
   --motion-slow: 280ms;
   --motion-trace-pulse: 1600ms;
+  --motion-bot-blink: 6000ms;
+  --motion-ease-linear: cubic-bezier(0, 0, 1, 1);
+  --motion-ease-out: cubic-bezier(0, 0, 0.58, 1);
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-bot-transform: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --type-size-micro: 10px;
+  --type-size-small: 11px;
+  --type-size-control: 13.5px;
   --type-size-body: 14px;
   --type-size-body-comfortable: 16px;
   --type-size-label: 12px;
@@ -35,8 +42,11 @@
   --type-size-display: 36px;
   --type-leading-body: 1.55;
   --type-leading-tight: 1.3;
-  --type-measure-prose: 66ch;
-  --type-measure-chat: 80ch;
+  --type-leading-micro: 1.6;
+  --type-leading-display: 1.08;
+  --type-leading-welcome: 1.65;
+  --type-leading-message: 1.68;
+  --type-leading-trace: 1.45;
 }
 
 :root, [data-theme="dark"] {
