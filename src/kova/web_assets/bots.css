@@ -457,7 +457,7 @@ html[data-motion="full"] .bot-work-step[data-state="running"] .bot-work-indicato
 .bot-contact[data-state] .bot-contact-preview { color: var(--fg-default); font-weight: 560; }
 
 /* Typing dots after "Working" */
-.bot-typing { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: var(--space-1); }
+.bot-typing { display: inline-flex; align-items: center; gap: calc(var(--space-0-5) + var(--space-0-5) / 2); margin-inline-start: var(--space-1); }
 .bot-typing > i { width: 3px; height: 3px; border-radius: var(--radius-pill); background: currentColor; }
 html[data-motion="full"] .bot-typing > i { animation: bot-dot 1.2s var(--motion-ease-standard, ease-in-out) infinite; }
 html[data-motion="full"] .bot-typing > i:nth-child(2) { animation-delay: .15s; }
@@ -519,10 +519,10 @@ html[data-motion="full"] :is(.bot-contact, .bot-chat-identity)[data-state="worki
 }
 
 /* Thread header */
-.app-bots .bot-chat-identity .bot-avatar { --bot-avatar-size: var(--space-9, 36px); }
+.app-bots .bot-chat-identity .bot-avatar { --bot-avatar-size: var(--space-9); }
 .bot-chat-identity[data-state] .bot-chat-model { display: flex; align-items: baseline; }
 .bot-chat-identity[data-state] .bot-chat-model { color: var(--fg-default); }
-.bot-work-actions { gap: var(--space-0-5, 2px); }
+.bot-work-actions { gap: var(--space-0-5, var(--space-0-5)); }
 .bot-work-count {
   position: absolute;
   inset-block-start: 0;
