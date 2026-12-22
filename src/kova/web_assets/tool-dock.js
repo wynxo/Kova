@@ -239,6 +239,7 @@
     root.append(heading, search, status, list);
     let timer = null;
     let busy = false;
+    let reloadPending = false;
 
     function insert(path) {
       const prompt = $('prompt');
@@ -250,7 +251,11 @@
       window.KovaToast?.show?.('Added @' + path + ' to your message.', {severity: 'success', desktop: false});
     }
     async function load() {
-      if (busy) return;
+      if (busy) {
+        // Keep only the latest filter request; run it when the active request settles.
+        reloadPending = true;
+        return;
+      }
       busy = true;
       refresh.disabled = true;
       status.textContent = 'Searching your local files…';
@@ -278,6 +283,10 @@
       } finally {
         busy = false;
         refresh.disabled = false;
+        if (reloadPending) {
+          reloadPending = false;
+          void load();
+        }
       }
     }
     search.addEventListener('input', () => {
