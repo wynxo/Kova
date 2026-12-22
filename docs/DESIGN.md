@@ -237,6 +237,16 @@ In CSS the semantic layer is resolved to theme-free custom properties, so a comp
   `--motion-slow` (280ms) for view changes. `--motion-instant` for state flips with no travel.
   `--motion-bot-blink` (6000ms) is the default idle blink interval for bot avatars.
   Use `--motion-ease-linear` only for transitions whose timing must be linear.
+
+CI validates generated token outputs with `python scripts/build_tokens.py --check`
+and scans every packaged app stylesheet with `python scripts/check_style_tokens.py`.
+Do not edit `tokens.css` by hand; change `design/tokens.json` and regenerate it.
+The scanner checks literal colours, spacing/radii and motion durations/easing.
+Its only exceptions are listed in `design/style-token-exceptions.json` with an
+exact file, property, value and occurrence count plus a reason. The count is
+deliberate: adding another matching declaration fails CI until it is tokenized
+or separately justified. Generated `tokens.css` is excluded because it is the
+source output that defines those literal values.
 - Text size, density, font, content width and avatars are settings, not component opinions:
   `data-text-size`, `data-density`, `data-font`, `data-chat-width` and `data-avatars` on
   `<html>` swap these tokens, or the shared `--column`, one step up or down.
