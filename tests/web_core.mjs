@@ -137,7 +137,7 @@ const sandbox = {
          author: 'Kova', tags: ['images'], permissions: ['Uses the configured image backend.'],
          capabilities: ['ComfyUI image backend'], dependencies: ['ComfyUI API proxy'],
          network: ['http://127.0.0.1:8188'], license: 'MIT', repository: 'https://example.test/image-tools',
-         homepage: 'https://example.test', min_kova: '0.5.0', max_kova: '1.x',
+         homepage: 'https://homepage.example.test', min_kova: '0.5.0', max_kova: '1.x',
          data_handling: 'Prompts and images stay on the configured local server.',
          changelog: 'Initial release.', status: 'available', source: {url: 'bundled:plugins/images'}},
         {name: 'explain-error', kind: 'skill', version: '0.1.0', description: 'Explain an error and suggest a next step.',
@@ -1540,7 +1540,7 @@ assert.ok(extensionDialog.textContent.includes('Prompts and images stay on the c
 assert.ok(extensionDialog.textContent.includes('MIT'), 'entry details expose the license');
 assert.ok(extensionDialog.textContent.includes('Initial release.'), 'entry details expose the changelog');
 assert.ok(extensionDialog.textContent.includes('https://example.test/image-tools'), 'entry details expose the repository');
-assert.ok(extensionDialog.textContent.includes('https://example.test'), 'entry details expose the homepage');
+assert.ok(extensionDialog.textContent.includes('https://homepage.example.test'), 'entry details expose the homepage');
 assert.ok(extensionDialog.textContent.includes('0.5.0'), 'entry details expose minimum Kova compatibility');
 assert.ok(extensionDialog.textContent.includes('1.x'), 'entry details expose maximum Kova compatibility');
 const detailSummaries = walk(extensionDialog).filter(node => node.tagName === 'summary' && node.textContent === 'Full details');
