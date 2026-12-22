@@ -121,10 +121,10 @@
       ],
     },
     {
-      id: 'extensions', label: 'Extensions and MCP', icon: 'puzzle',
+      id: 'extensions', label: 'Plugins and MCP', icon: 'puzzle',
       keywords: 'plugins skills mcp tools catalog',
       items: [
-        {title: 'Extensions and skills', help: 'See what each plugin adds, and edit your own skills.',
+        {title: 'Plugins and skills', help: 'See what each plugin adds, and edit your own skills.',
          keywords: 'plugins skills catalog install add-ons', action: 'open-extensions', actionLabel: 'Open'},
         {title: 'MCP servers', help: 'Add tools from Model Context Protocol servers.',
          keywords: 'mcp tools servers', action: 'open-mcp', actionLabel: 'Open'},
