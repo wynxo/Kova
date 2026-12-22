@@ -3690,23 +3690,28 @@
       button.onclick = () => { filterKind = key; for (const [value, item] of Object.entries(filterButtons)) item.setAttribute('aria-pressed', String(value === key)); render(); };
       filterButtons[key] = button; filters.append(button);
     }
+    const categoryLabels = {
+      'image-generation': 'Image generation', 'image-editing': 'Image editing',
+      'model-providers': 'Model providers', 'tools-integrations': 'Tools & integrations',
+      'productivity-automation': 'Productivity & automation', 'developer-tools': 'Developer tools',
+      'skills-workflows': 'Skills & workflows', 'ui-extensions': 'UI extensions', other: 'Other',
+    };
+    const hostingLabels = {local: 'Local', hosted: 'Hosted', configurable: 'Depends on configuration'};
     const categoryFilter = el('select', 'ext-sort'); categoryFilter.setAttribute('aria-label', 'Filter marketplace by category');
-    const categoryOptions = [
-      ['all', 'All categories'],
-      ['image-generation', 'Image generation'],
-      ['image-editing', 'Image editing'],
-      ['model-providers', 'Model providers'],
-      ['tools-integrations', 'Tools & integrations'],
-      ['productivity-automation', 'Productivity & automation'],
-      ['developer-tools', 'Developer tools'],
-      ['skills-workflows', 'Skills & workflows'],
-      ['ui-extensions', 'UI extensions'],
-      ['other', 'Other'],
-      ['uncategorized', 'Uncategorized'],
-    ];
-    for (const [value, label] of categoryOptions) {
-      const option = el('option', '', label); option.value = value; categoryFilter.append(option);
+    function syncCategoryFilter(entries) {
+      const selected = categoryFilter.value || 'all';
+      categoryFilter.replaceChildren();
+      const addOption = (value, label) => {
+        const option = el('option', '', label); option.value = value; categoryFilter.append(option);
+      };
+      addOption('all', 'All categories');
+      const categories = [...new Set(entries.map(entry => entry.category).filter(Boolean))].sort();
+      for (const category of categories) addOption(category, categoryLabels[category] || category);
+      if (entries.some(entry => !entry.category)) addOption('uncategorized', 'Uncategorized');
+      categoryFilter.value = selected === 'all' || categories.includes(selected)
+        || (selected === 'uncategorized' && entries.some(entry => !entry.category)) ? selected : 'all';
     }
+    categoryFilter.value = 'all';
     categoryFilter.onchange = () => render();
     filters.append(categoryFilter);
     const sort = el('select', 'ext-sort'); sort.setAttribute('aria-label', 'Sort marketplace');
@@ -3855,13 +3860,6 @@
       const item = el('section', 'panel-item'), text = el('div'), actions = el('div', 'mcp-actions');
       text.append(el('strong', '', `${entry.name} ${entry.version}`));
       text.append(el('p', 'panel-meta', `${entry.kind[0].toUpperCase()}${entry.kind.slice(1)} · ${entry.status === 'available' ? 'Available' : 'Coming soon'}`));
-      const categoryLabels = {
-        'image-generation': 'Image generation', 'image-editing': 'Image editing',
-        'model-providers': 'Model providers', 'tools-integrations': 'Tools & integrations',
-        'productivity-automation': 'Productivity & automation', 'developer-tools': 'Developer tools',
-        'skills-workflows': 'Skills & workflows', 'ui-extensions': 'UI extensions', other: 'Other',
-      };
-      const hostingLabels = {local: 'Local', hosted: 'Hosted', configurable: 'Endpoint configurable'};
       const classification = [
         categoryLabels[entry.category] || (entry.category || ''),
         hostingLabels[entry.hosting] || '',
@@ -3976,7 +3974,9 @@
       const current = ++version;
       const [plugins, skills, catalog] = await Promise.all([json('/extensions/plugins'), json('/extensions/skills'), json('/extensions/catalog')]);
       if (current !== version) return;
-      data = {plugins, skills, catalog}; render();
+      data = {plugins, skills, catalog};
+      syncCategoryFilter(Array.isArray(catalog?.entries) ? catalog.entries : []);
+      render();
     }
     launch.onclick = () => safe(async () => { sidebar(false); tab = 'installed'; dialog.showModal(); render(); await refresh(); });
     marketplaceLaunch.onclick = () => safe(async () => { sidebar(false); tab = 'marketplace'; dialog.showModal(); render(); await refresh(); });
