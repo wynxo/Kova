@@ -1,4 +1,11 @@
 /* First-class Plugins workspace. No panel-card-on-panel-card nesting. */
+
+/* Keyboard users get a consistent, visible focus target across the workspace. */
+.plugins-workspace :is(button, input, select, a, [tabindex]):focus-visible {
+  outline:var(--space-0-5) solid var(--accent-default);
+  outline-offset:var(--space-0-5);
+}
+
 .plugins-workspace {
   display:flex;
   flex:1 1 auto;

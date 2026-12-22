@@ -128,7 +128,7 @@ assert.equal(view.getAttribute('aria-describedby'), 'settings-description');
 
 const tabs = byClass(view, 'settings-tab');
 const panels = byClass(view, 'settings-section');
-const SECTIONS = ['General', 'Chat', 'Models and providers', 'Images', 'Memory', 'Reminders', 'Extensions and MCP',
+const SECTIONS = ['General', 'Chat', 'Models and providers', 'Images', 'Memory', 'Reminders', 'Plugins and MCP',
   'Privacy', 'Phone', 'Install and notifications'];
 const section = label => SECTIONS.indexOf(label);
 assert.deepEqual(tabs.map(tab => tab.textContent.trim()), SECTIONS);
@@ -210,7 +210,7 @@ for (const [word, section] of [['sounds', 'General'], ['sign out', 'General'], [
   ['text size', 'General'], ['density', 'General'], ['font', 'General'],
   ['message style', 'Chat'], ['timestamps', 'Chat'], ['zen mode', 'Chat'],
   ['provider', 'Models and providers'], ['remember', 'Memory'], ['reminders', 'Reminders'],
-  ['mcp', 'Extensions and MCP'], ['plugins', 'Extensions and MCP'], ['local only', 'Privacy'],
+  ['mcp', 'Plugins and MCP'], ['plugins', 'Plugins and MCP'], ['local only', 'Privacy'],
   ['phone', 'Phone'], ['notifications', 'Install and notifications'], ['images', 'Images']]) {
   search.value = word; search.dispatch('input', {});
   const shownTabs = tabs.filter(tab => !tab.hidden).map(tab => tab.textContent.trim());
@@ -239,8 +239,8 @@ openMemory.click();
 assert.equal($('open-memory').clicked, 1);
 
 // Each moved sidebar row runs its own target from its section.
-for (const [label, target] of [['Reminders', 'open-reminders'], ['Extensions and MCP', 'open-extensions'],
-  ['Extensions and MCP', 'open-mcp'], ['Privacy', 'open-privacy'], ['Phone', 'connect-phone'],
+for (const [label, target] of [['Reminders', 'open-reminders'], ['Plugins and MCP', 'open-extensions'],
+  ['Plugins and MCP', 'open-mcp'], ['Privacy', 'open-privacy'], ['Phone', 'connect-phone'],
   ['Install and notifications', 'install-settings'], ['Models and providers', 'add-provider'],
   ['Images', 'open-images-workspace'],
   ['General', 'open-sounds'], ['General', 'disconnect'], ['Chat', 'zen-enter']]) {

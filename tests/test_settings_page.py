@@ -17,7 +17,7 @@ INDEX = ASSETS / "index.html"
 SETTINGS_JS = ASSETS / "settings.js"
 SETTINGS_CSS = ASSETS / "settings.css"
 
-SECTIONS = ["General", "Chat", "Models and providers", "Images", "Memory", "Reminders", "Extensions and MCP",
+SECTIONS = ["General", "Chat", "Models and providers", "Images", "Memory", "Reminders", "Plugins and MCP",
             "Privacy", "Phone", "Install and notifications"]
 
 # Colour syntax a stylesheet may not carry when the semantic layer owns colour.
