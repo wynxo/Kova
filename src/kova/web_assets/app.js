@@ -3138,9 +3138,13 @@
       }));
       $('local-model-choice').value = localRows.find(r => r.rating !== 'too-big')?.id || '';
       localChoiceChanged();
+      const managedBuild = data.managed_engine;
+      const runtimeNote = managedBuild
+        ? `Pinned ${managedBuild.name} ${managedBuild.pinned_release} · ${managedBuild.model_format} ${managedBuild.quantization} · text-only inputs/outputs; image, audio and video inputs are unavailable in this catalog. `
+        : '';
       $('provider-status').textContent = data.engine_error || (localBackend === 'ollama'
         ? 'Choose a model, review its licence and download size, then download.'
-        : 'Ollama is not running. Download will install a pinned llama.cpp engine plus the GGUF. Kova manages startup and idle unload. Alternatively install Ollama from https://ollama.com/download and run ollama serve, then recheck.');
+        : `${runtimeNote}Ollama is not running. Download will install the pinned llama.cpp engine plus the GGUF. Kova manages startup and idle unload. Alternatively install Ollama from https://ollama.com/download and run ollama serve, then recheck.`);
       $('local-installed').replaceChildren(...data.installed.map(model => {
         const row = el('div', 'local-installed-row'), button = el('button', 'btn quiet', 'Remove');
         button.type = 'button'; button.setAttribute('aria-label', `Remove ${model.name}`);
@@ -3156,7 +3160,9 @@
             await openLocalModels(); $('provider-status').textContent = result.message;
           } catch (error) { $('provider-status').textContent = error.message; button.disabled = false; }
         });
-        row.append(el('span', '', model.name), button); return row;
+        const build = model.backend === 'managed'
+          ? ` · llama.cpp ${model.engine_release || 'version unknown (legacy install)'}` : '';
+        row.append(el('span', '', model.name + build), button); return row;
       }));
     } catch (error) {
       if (version === providerVersion) $('provider-status').textContent = error.message;

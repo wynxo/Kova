@@ -39,6 +39,8 @@ def install_local_model_routes(app, config, require_token):
         except local_models.LocalModelError as exc:
             models, engine_error = [], str(exc)
         return {'hardware': hardware, 'models': models, 'backend': backend, 'engine_error': engine_error,
+                'managed_engine': (managed_engine.runtime_info(config)
+                                  if backend == 'managed' and not engine_error else None),
                 'ollama_present': 'Ollama' in hardware['backends'],
                 'disk_note': ('Disk is measured on the Kova model volume. Includes room for the engine archive and extraction.'
                               if backend == 'managed' else
