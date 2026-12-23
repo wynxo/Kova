@@ -59,21 +59,24 @@ jobs:
       - name: Capture the live Kova Images workspace
         env:
           KOVA_VISUAL_REQUIRED: "1"
-        run: uv run --locked --group visual pytest -q -m visual tests/visual/test_snapshots.py::test_capture_live_images_workspace
+        run: >-
+          uv run --locked --group visual pytest -q -m visual
+          tests/visual/test_snapshots.py::test_capture_live_images_workspace
+          tests/visual/test_snapshots.py::test_capture_live_image_edit_workspace
 
       - name: Upload live Kova Images screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: kova-live-images-workspace
-          path: test-results/visual/live-kova/images-workspace.png
+          path: test-results/visual/live-kova/*.png
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Compare screenshots
         env:
           KOVA_VISUAL_REQUIRED: "1"
-        run: uv run --locked --group visual pytest -q -m visual tests/visual -k "not capture_live_images_workspace"
+        run: uv run --locked --group visual pytest -q -m visual tests/visual -k "not capture_live_images_workspace and not capture_live_image_edit_workspace"
 
       - name: Upload screenshot differences
         if: failure()

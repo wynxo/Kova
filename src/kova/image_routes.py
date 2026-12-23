@@ -15,12 +15,12 @@ import asyncio
 import contextlib
 import json
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
 
 from kova import egress, image_gen, plugins
-from kova.config import Config
+from kova.config import Config, save_config
 from kova.pairing import require_capability
 from kova.tools import Tool, ToolError
 
@@ -41,6 +41,12 @@ class GenerateBody(BaseModel):
 class ActiveBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model: str
+
+
+class ImageEditingSettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
+    model: str = Field(default="gpt-image-2.6-sunburst", min_length=1, max_length=120)
 
 
 def enabled(config: Config) -> bool:
@@ -214,6 +220,31 @@ def install_image_routes(app: FastAPI, config: Config, require_token) -> None:
         except image_gen.ImageGenError as exc:
             raise HTTPException(422, str(exc)) from None
         return {"active": body.model}
+
+    @router.patch("/images/settings", dependencies=write)
+    async def image_settings(body: ImageEditingSettingsBody) -> dict:
+        if body.enabled and not config.images_server.strip():
+            raise HTTPException(422, "Markup editing needs a configured image server; the local Stable Diffusion backend does not support edits.")
+        if body.enabled and body.model not in image_gen.EDIT_MODELS:
+            raise HTTPException(422, "Choose a supported markup-edit model: " + ", ".join(image_gen.EDIT_MODELS) + ".")
+        config.images_editing = body.enabled
+        config.images_edit_model = body.model if body.model in image_gen.EDIT_MODELS else ""
+        save_config(config)
+        return {"backend": image_gen.backend_info(config, engine(app))}
+
+    @router.post("/images/edit", dependencies=draw)
+    async def edit_image(source: str = Form(...), prompt: str = Form(...),
+                         markup: UploadFile = File(...)) -> dict:
+        if markup.content_type not in ("image/png", "application/octet-stream"):
+            raise HTTPException(422, "The annotation layer must be uploaded as a PNG.")
+        markup_bytes = await markup.read(image_gen.MAX_IMAGE_BYTES + 1)
+        await markup.close()
+        if len(markup_bytes) > image_gen.MAX_IMAGE_BYTES:
+            raise HTTPException(413, "The annotation PNG is too large.")
+        try:
+            return await image_gen.edit(config, engine(app), prompt, source_name=source, markup=markup_bytes)
+        except image_gen.ImageGenError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @router.post("/images/generate", dependencies=draw)
     async def generate(body: GenerateBody) -> dict:

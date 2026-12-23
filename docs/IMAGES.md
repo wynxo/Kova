@@ -41,6 +41,33 @@ generation request is sent. The server validates them again, so other clients ca
 same limits. These engine-specific controls are shown only when the local image engine is active;
 a configured external image server may use different generation parameters.
 
+### Aspect ratios
+
+The browser Images composer offers **Square**, **Portrait**, and **Landscape** presets. It only
+offers ratios supported by the selected backend/model; the resolution selector then lists the
+available pixel sizes for that ratio. Selecting a ratio never silently changes the active model.
+
+### Markup-guided edits
+
+Image editing is off by default. Kova's local Stable Diffusion adapter currently generates images
+only. To use edits, configure an OpenAI-compatible image server that supports the Image API
+`POST /v1/images/edits` markup field, then open Images → **Markup-guided editing**, choose a
+supported GPT Image model, and explicitly enable the feature. Kova currently advertises
+`gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` for this path.
+
+Choose an image in the gallery and press **Edit**. Draw over the part to change or circle an
+object, write what to remove/add and what to preserve, then apply the edit. The browser sends the
+original and a separate transparent PNG annotation at the same dimensions, plus the instruction.
+It does not flatten the marks into the original, and does not upload the image until **Apply edit**.
+The configured endpoint receives the source image, markup and instruction; the endpoint may be
+remote. **Local only** blocks a non-loopback endpoint. The original gallery image is never
+overwritten: each edit is saved as a new image, and its sidecar records the parent image name.
+
+Markup-guided editing requires a PNG original and annotation, matching dimensions, an alpha
+channel on the annotation, and at most 16,777,216 pixels. The selected endpoint remains responsible
+for model availability, billing and the final edit quality; Kova verifies the response and stores
+the new PNG locally.
+
 ## How the recommendation works
 
 The same rules as local chat models: memory is reserved for the operating system and the display,
@@ -93,6 +120,8 @@ uses the program you point it at.
 | `POST /images/models/{id}/install` | download and verify a model; SSE `progress`, `done`, `error` |
 | `DELETE /images/models/{id}` | delete a model's files |
 | `PUT /images/active` | choose the model that draws |
+| `PATCH /images/settings` | explicitly opt in to markup edits on a configured server and select its edit model |
+| `POST /images/edit` | multipart original gallery name, prompt and transparent PNG markup → a new saved image |
 | `POST /images/generate` | `{"prompt", "size"?, "seed"?, "steps"?, "negative"?}` → the saved picture's row |
-| `GET /images/gallery` | saved pictures, newest first |
+| `GET /images/gallery` | saved pictures, newest first, with optional edit lineage |
 | `GET /images/files/{name}` · `DELETE …` | one picture |

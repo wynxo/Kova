@@ -34,6 +34,7 @@ jobs:
           uv run --locked --group visual pytest -q -m visual
           tests/visual/test_snapshots.py::test_capture_live_images_workspace
           tests/visual/test_snapshots.py::test_capture_live_plugins_workspace
+          tests/visual/test_snapshots.py::test_capture_live_image_edit_workspace
 
       - name: Upload full-window screenshot
         if: always()

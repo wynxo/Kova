@@ -167,3 +167,92 @@
 @media (max-width:480px) {
   .images-advanced-fields { grid-template-columns:1fr; }
 }
+
+
+/* Aspect ratio controls for square, portrait and landscape output. */
+.images-aspects {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:var(--space-2);
+}
+.images-aspect {
+  min-height:var(--space-10);
+  padding:var(--space-2) var(--space-3);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  background:var(--bg-surface);
+  color:var(--fg-muted);
+  font:inherit;
+  font-size:var(--type-size-label);
+}
+.images-aspect[aria-pressed="true"] {
+  border-color:var(--accent-default);
+  background:var(--accent-soft);
+  color:var(--fg-default);
+}
+.images-aspect:disabled { opacity:.4; cursor:not-allowed; }
+
+/* Editing is explicit and opt-in for a selected hosted-compatible backend. */
+.images-edit-settings,
+.images-editor {
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-3);
+  min-width:0;
+  padding:var(--space-3);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  background:var(--bg-raised);
+}
+.images-edit-settings[hidden],
+.images-editor[hidden] { display:none !important; }
+.images-edit-settings-controls,
+.images-editor-tools,
+.images-editor-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:var(--space-3);
+}
+.images-edit-toggle {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--space-2);
+  color:var(--fg-default);
+  font-size:var(--type-size-label);
+}
+.images-edit-toggle input { accent-color:var(--accent-default); }
+.images-editor-stage {
+  position:relative;
+  width:min(100%,760px);
+  margin-inline:auto;
+  overflow:hidden;
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius-md);
+  background:var(--bg-base);
+  touch-action:none;
+}
+.images-editor-image {
+  display:block;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  object-fit:fill;
+}
+.images-editor-canvas {
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  cursor:crosshair;
+  touch-action:none;
+}
+.images-edit-prompt { min-height:calc(var(--space-12) + var(--space-6)); }
+.images-editor-actions { justify-content:flex-end; }
+.images-workspace button:disabled { opacity:.45; cursor:not-allowed; }
+@media (max-width:480px) {
+  .images-edit-settings-controls { align-items:stretch; flex-direction:column; }
+  .images-edit-settings-controls > label { width:100%; }
+  .images-editor-stage { width:100%; }
+}

@@ -496,6 +496,8 @@ def test_status_rates_every_model(http, monkeypatch):
     assert body["backend"]["id"] == "stable-diffusion.cpp"
     assert body["backend"]["capabilities"]["seed"] is True
     assert body["backend"]["capabilities"]["image_editing"] is False
+    assert body["backend"]["editing_enabled"] is False
+    assert body["backend"]["edit_model"] == ""
 
 
 def test_image_backend_contract_reports_capabilities_without_probing_network(engine_home):
@@ -527,6 +529,80 @@ def test_image_backend_contract_reports_capabilities_without_probing_network(eng
     assert loopback.id == "openai-compatible"
 
 
+
+def test_markup_editing_is_explicitly_opt_in_and_model_gated(engine_home):
+    cfg, _ = engine_home
+    engine = image_gen.ImageEngine(cfg)
+    cfg.images_server = "https://images.example"
+    assert image_gen.select_backend(cfg, engine).capabilities.image_editing is False
+    cfg.images_editing = True
+    cfg.images_edit_model = "gpt-image-2.6-sunburst"
+    assert image_gen.select_backend(cfg, engine).capabilities.image_editing is True
+    cfg.images_edit_model = "unsupported-model"
+    assert image_gen.select_backend(cfg, engine).capabilities.image_editing is False
+    cfg.images_edit_model = "gpt-image-2.6-flare"
+    cfg.images_server = ""
+    assert image_gen.select_backend(cfg, engine).capabilities.image_editing is False
+
+
+def test_markup_edit_sends_original_and_transparent_overlay_and_keeps_source(engine_home):
+    cfg, _ = engine_home
+    cfg.images_server = "https://images.example"
+    cfg.images_editing = True
+    cfg.images_edit_model = "gpt-image-2.6-sunburst"
+    original = png_ihdr(64, 48, color_type=2)
+    markup = png_ihdr(64, 48, color_type=6)
+    output = png_ihdr(64, 48, color_type=2)
+    source = image_gen._save(cfg, original, {"prompt": "original landscape"})
+    requests = []
+
+    def respond(request):
+        body = request.read()
+        requests.append((request, body))
+        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(output).decode("ascii")}]})
+
+    engine = image_gen.ImageEngine(cfg, transport=httpx.MockTransport(respond))
+    row = asyncio.run(image_gen.edit(
+        cfg, engine, "Remove the marked object and restore the background.",
+        source_name=source["name"], markup=markup,
+    ))
+
+    assert len(requests) == 1
+    request, body = requests[0]
+    assert request.method == "POST"
+    assert request.url == "https://images.example/v1/images/edits"
+    assert b'name="model"' in body and b'gpt-image-2.6-sunburst' in body
+    assert b'name="quality"' in body and b'medium' in body
+    assert b'name="image"; filename="original.png"' in body
+    assert b'name="markup"; filename="markup.png"' in body
+    assert original in body and markup in body
+    assert row["operation"] == "edit"
+    assert row["parent"] == source["name"]
+    assert row["model"] == "gpt-image-2.6-sunburst"
+    assert image_gen.read_image(cfg, source["name"]) == original
+    assert image_gen.image_path(cfg, row["name"]).read_bytes() == output
+    assert {item["name"] for item in image_gen.gallery(cfg)} == {source["name"], row["name"]}
+
+
+def test_markup_edit_rejects_mismatched_or_opaque_overlays_before_network(engine_home):
+    cfg, _ = engine_home
+    cfg.images_server = "https://images.example"
+    cfg.images_editing = True
+    cfg.images_edit_model = "gpt-image-2.6-flare"
+    source = png_ihdr(64, 48)
+    engine = image_gen.ImageEngine(cfg, transport=httpx.MockTransport(
+        lambda _request: (_ for _ in ()).throw(AssertionError("network must not be used"))))
+    backend = image_gen.select_backend(cfg, engine)
+    with pytest.raises(image_gen.ImageGenError, match="same dimensions"):
+        asyncio.run(backend.edit(image_gen.ImageGenerationRequest(
+            prompt="edit", operation="edit", source_image=source,
+            markup_image=png_ihdr(32, 32, color_type=6))))
+    with pytest.raises(image_gen.ImageGenError, match="alpha channel"):
+        asyncio.run(backend.edit(image_gen.ImageGenerationRequest(
+            prompt="edit", operation="edit", source_image=source,
+            markup_image=png_ihdr(64, 48, color_type=2))))
+
+
 def test_backends_explicitly_reject_unsupported_edit_progress_and_cancellation(engine_home):
     cfg, _ = engine_home
     requests = []
@@ -537,7 +613,7 @@ def test_backends_explicitly_reject_unsupported_edit_progress_and_cancellation(e
     async def rejects_unimplemented_capabilities(backend):
         edit = image_gen.ImageGenerationRequest(
             prompt="edit this", operation="edit", source_image=b"reference")
-        with pytest.raises(image_gen.ImageGenError, match="does not support image editing"):
+        with pytest.raises(image_gen.ImageGenError):
             await backend.edit(edit)
         with pytest.raises(image_gen.ImageGenError, match="does not report generation progress"):
             await backend.generate(
@@ -619,6 +695,63 @@ def test_image_model_removal_serializes_with_engine_use(http, monkeypatch):
     assert image_engine.stopped
     assert removed == [("sd15", True)]
     assert image_engine.lock.held is False
+
+
+
+def test_image_edit_settings_require_a_configured_server_and_supported_model(http):
+    client, app, cfg = http
+    blocked = client.patch("/images/settings", json={
+        "enabled": True, "model": "gpt-image-2.6-sunburst",
+    })
+    assert blocked.status_code == 422
+    assert "configured image server" in blocked.json()["detail"]
+
+    cfg.images_server = "http://127.0.0.1:8188"
+    enabled = client.patch("/images/settings", json={
+        "enabled": True, "model": "gpt-image-2.6-sunburst",
+    })
+    assert enabled.status_code == 200
+    assert enabled.json()["backend"]["editing_enabled"] is True
+    assert enabled.json()["backend"]["capabilities"]["image_editing"] is True
+    assert cfg.images_editing is True
+    assert cfg.images_edit_model == "gpt-image-2.6-sunburst"
+
+    rejected = client.patch("/images/settings", json={
+        "enabled": True, "model": "arbitrary-model",
+    })
+    assert rejected.status_code == 422
+    assert cfg.images_edit_model == "gpt-image-2.6-sunburst"
+
+
+def test_image_edit_route_receives_original_gallery_name_and_png_markup(http, monkeypatch):
+    client, app, cfg = http
+    cfg.images_server = "http://127.0.0.1:8188"
+    cfg.images_editing = True
+    cfg.images_edit_model = "gpt-image-2.6-sunburst"
+    cfg.files_path = cfg.home / "files"
+    original = png_ihdr(64, 48)
+    source = image_gen._save(cfg, original, {"prompt": "source image"})
+    markup = png_ihdr(64, 48, color_type=6)
+    calls = {}
+
+    async def fake_edit(config, engine, prompt, *, source_name, markup):
+        calls.update(source_name=source_name, prompt=prompt, markup=markup)
+        return {"name": "2026-12-22-000001-edited-image.png", "operation": "edit"}
+
+    monkeypatch.setattr(image_gen, "edit", fake_edit)
+    response = client.post(
+        "/images/edit",
+        data={"source": source["name"], "prompt": "Remove the circled object."},
+        files={"markup": ("markup.png", markup, "image/png")},
+    )
+    assert response.status_code == 200
+    assert response.json()["operation"] == "edit"
+    assert calls == {
+        "source_name": source["name"],
+        "prompt": "Remove the circled object.",
+        "markup": markup,
+    }
+    assert image_gen.read_image(cfg, source["name"]) == original
 
 
 def test_routes_refuse_what_they_cannot_do(http):
@@ -931,7 +1064,7 @@ def test_gallery_still_reads_regular_metadata_sidecars(tmp_path):
     rows = image_gen.gallery(cfg)
     assert rows == [{"name": name, "prompt": "ordinary image", "negative": None, "model": None,
                      "width": None, "height": None, "seed": 7, "steps": None, "seconds": None,
-                     "created": None}]
+                     "created": None, "operation": None, "parent": None}]
 
 
 # -- routes and the chat tool -----------------------------------------------------
