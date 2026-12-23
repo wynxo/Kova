@@ -31,6 +31,7 @@ class Element {
   removeAttribute(key) { delete this.attrs[key]; }
   get attributes() { return Object.entries(this.attrs).map(([name, value]) => ({name, value})); }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  dispatchEvent(event) { this.fire(event.type, event); return true; }
   fire(type, event = {}) {
     const full = {target: this, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...event};
     for (let node = this; node; node = node.parent) for (const fn of node.listeners[type] || []) fn(full);
@@ -71,6 +72,7 @@ const document = {
   querySelector: selector => (selector === 'main' ? main : null),
   querySelectorAll: () => [],
 };
+class Event { constructor(type, options = {}) { this.type = type; this.bubbles = Boolean(options.bubbles); } }
 let wide = true;
 let opened = [];
 const toasts = [];
@@ -82,7 +84,7 @@ const window = {
   KovaToast: {show: (message, options) => toasts.push({message, options})},
 };
 const context = {
-  document, window,
+  document, window, Event,
   localStorage: {getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = String(value); }, removeItem: key => { delete storage[key]; }},
   getComputedStyle: node => ({
     getPropertyValue: name => ({'--pane-chat-min': '360px', '--pane-sidebar-min': '200px', '--pane-sidebar-max': '480px',
