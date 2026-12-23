@@ -215,6 +215,8 @@ cookie, so a route added to the router is authenticated by construction.
 | `GET /images/gallery` | token or session | saved pictures, newest first, with their prompts and settings |
 | `GET /images/files/{name}` | token or session | one saved picture, confined to the Images folder |
 | `DELETE /images/files/{name}` | token or session | delete one saved picture and its settings file |
+| `PATCH /images/settings` | token or session | opt in to markup-guided editing on a configured image server and select its supported edit model |
+| `POST /images/edit` | token or session | send an original image, a same-size transparent markup PNG and an instruction; save the edit as a new image |
 | `POST /providers/validate` | token or session | check a provider's address and credentials before saving |
 | `GET /providers/{identifier}/models` | token or session | the models a connected provider offers (cached for a minute) |
 | `POST /providers/{identifier}/diagnostics` | token or session | explicitly test one saved provider by listing its models; requires `models:read`; returns only model count, latency and capabilities |

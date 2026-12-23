@@ -353,6 +353,182 @@ def test_capture_live_plugins_workspace(chromium, kova):
     image.info.clear()
     image.save(output, format="PNG", optimize=True)
 
+def test_capture_live_image_edit_workspace(chromium, kova):
+    """Capture aspect presets and the real annotation editor with a deterministic fake image server."""
+    from PIL import Image, ImageDraw
+    from playwright.sync_api import expect
+
+    buffer = BytesIO()
+    picture = Image.new("RGB", (640, 480), "#c7dce5")
+    draw = ImageDraw.Draw(picture)
+    draw.polygon([(0, 300), (180, 95), (330, 300)], fill="#879ca0")
+    draw.polygon([(210, 300), (440, 80), (640, 300)], fill="#748a91")
+    draw.rectangle((0, 300, 640, 480), fill="#77916c")
+    draw.ellipse((70, 45, 160, 135), fill="#e2c47d")
+    draw.rectangle((310, 245, 326, 395), fill="#79563c")
+    draw.polygon([(270, 270), (318, 165), (368, 270)], fill="#426d4e")
+    draw.polygon([(278, 235), (318, 145), (358, 235)], fill="#527e57")
+    draw.polygon([(284, 205), (318, 125), (352, 205)], fill="#628b61")
+    picture.save(buffer, format="PNG")
+    image_bytes = buffer.getvalue()
+
+    image_name = "2026-12-22-000001-demo-landscape.png"
+    edited_name = "2026-12-22-000002-demo-landscape-edited.png"
+    backend = {
+        "id": "openai-compatible",
+        "label": "Configured image server",
+        "remote": False,
+        "uses_local_model": False,
+        "editing_enabled": True,
+        "edit_model": "gpt-image-2.6-sunburst",
+        "capabilities": {
+            "seed": False,
+            "steps": False,
+            "negative_prompt": False,
+            "image_editing": True,
+            "progress": False,
+            "cancellation": False,
+        },
+    }
+    image_status = {
+        "hardware": {"gpu": None, "vram_bytes": None, "ram_bytes": None,
+                     "free_disk": None, "os": "Linux"},
+        "models": [],
+        "recommended": None,
+        "active": None,
+        "engine": {"ready": True, "source": "server", "help": None, "managed": False},
+        "running": {"running": True, "model": None, "ready": True},
+        "enabled": True,
+        "backend": backend,
+    }
+    edit_requests = []
+
+    context = chromium.new_context(
+        viewport={"width": 1600, "height": 1000},
+        device_scale_factor=1,
+        locale="en-US",
+        timezone_id="UTC",
+        color_scheme="dark",
+        reduced_motion="reduce",
+        service_workers="block",
+    )
+    try:
+        page = context.new_page()
+
+        def mock_images(route):
+            route.fulfill(status=200, json=image_status)
+
+        def mock_gallery(route):
+            route.fulfill(status=200, json=[{
+                "name": image_name,
+                "prompt": "A quiet mountain meadow with one tall tree.",
+                "model": "demo-image-model",
+                "width": 640,
+                "height": 480,
+                "created": "2026-12-22T07:00:00+00:00",
+            }])
+
+        def mock_image_file(route):
+            route.fulfill(status=200, body=image_bytes, content_type="image/png",
+                          headers={"cache-control": "no-store"})
+
+        def mock_edit(route):
+            edit_requests.append(route.request)
+            route.fulfill(status=200, json={
+                "name": edited_name,
+                "prompt": "Remove the tree inside the circle and reconstruct the ridge behind it.",
+                "model": "gpt-image-2.6-sunburst",
+                "width": 640,
+                "height": 480,
+                "created": "2026-12-22T07:01:00+00:00",
+                "operation": "edit",
+                "parent": image_name,
+            })
+
+        page.route("**/images", mock_images)
+        page.route("**/images/gallery", mock_gallery)
+        page.route("**/images/files/**", mock_image_file)
+        page.route("**/images/edit", mock_edit)
+
+        open_screen(page, kova, "start", "dark")
+        page.wait_for_function("() => Boolean(window.KovaImages?.open && window.KovaPanel?.open)")
+        page.evaluate("() => window.KovaImages.open()")
+        panel = page.locator("#side-panel")
+        panel.wait_for(state="visible", timeout=15_000)
+        workspace = panel.locator(".images-workspace")
+        workspace.wait_for(state="visible", timeout=15_000)
+        gallery_card = panel.locator(".images-gallery-card").first
+        gallery_card.wait_for(state="visible", timeout=15_000)
+        page.wait_for_function(
+            "() => { const image = document.querySelector('.images-gallery-image'); return image && image.naturalWidth === 640; }",
+            timeout=15_000,
+        )
+        expect(panel.get_by_role("button", name="Square", exact=True)).to_be_enabled()
+        portrait = panel.get_by_role("button", name="Portrait", exact=True)
+        expect(portrait).to_be_enabled()
+        expect(panel.get_by_role("button", name="Landscape", exact=True)).to_be_enabled()
+        portrait.click()
+        expect(portrait).to_have_attribute("aria-pressed", "true")
+        expect(panel.locator(".images-edit-settings")).to_be_visible()
+        expect(panel.get_by_label("Enable markup-guided image editing")).to_be_checked()
+
+        page.evaluate("() => document.fonts.ready")
+        page.mouse.move(-1, -1)
+        output = ARTIFACTS / "live-kova" / "images-aspect-presets.png"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        screenshot = page.screenshot(animations="disabled", caret="hide")
+        with Image.open(BytesIO(screenshot)) as png:
+            clean = png.convert("RGB")
+        assert clean.size == (1600, 1000)
+        clean.info.clear()
+        clean.save(output, format="PNG", optimize=True)
+
+        gallery_card.get_by_role("button", name="Edit", exact=True).click()
+        editor = panel.locator(".images-editor")
+        expect(editor).to_be_visible()
+        editor.scroll_into_view_if_needed()
+        canvas = editor.locator("canvas")
+        page.wait_for_function(
+            "() => { const canvas = document.querySelector('.images-editor-canvas'); return canvas && canvas.width === 640 && canvas.height === 480; }",
+            timeout=15_000,
+        )
+        editor.locator(".images-editor-tools select").select_option("circle")
+        bounds = canvas.bounding_box()
+        assert bounds is not None
+        page.mouse.move(bounds["x"] + bounds["width"] * 0.5, bounds["y"] + bounds["height"] * 0.44)
+        page.mouse.down()
+        page.mouse.move(bounds["x"] + bounds["width"] * 0.67, bounds["y"] + bounds["height"] * 0.86, steps=12)
+        page.mouse.up()
+        instruction = "Remove the tree inside the circle and reconstruct the ridge behind it. Keep the rest of the landscape unchanged."
+        editor.get_by_label("Image edit instruction").fill(instruction)
+        page.evaluate("() => document.fonts.ready")
+        page.mouse.move(-1, -1)
+        output = ARTIFACTS / "live-kova" / "image-markup-editor.png"
+        screenshot = page.screenshot(animations="disabled", caret="hide")
+        with Image.open(BytesIO(screenshot)) as png:
+            clean = png.convert("RGB")
+        assert clean.size == (1600, 1000)
+        clean.info.clear()
+        clean.save(output, format="PNG", optimize=True)
+
+        editor.get_by_role("button", name="Apply edit", exact=True).evaluate(
+            "(button) => { button.click(); button.dispatchEvent(new MouseEvent('click', {bubbles: true})); }")
+        expect(panel.locator(".images-workspace-notice")).to_contain_text(
+            "Edited image saved as a new gallery item", timeout=15_000)
+        assert len(edit_requests) == 1
+        assert edit_requests[0].method == "POST"
+        assert "multipart/form-data" in edit_requests[0].headers.get("content-type", "")
+        upload_body = edit_requests[0].post_data_buffer
+        assert image_name.encode() in upload_body
+        assert b"markup.png" in upload_body
+        assert b"image/png" in upload_body
+        expect(panel.locator('.images-gallery-grid a[href="/images/files/' + edited_name + '"]')).to_be_visible()
+    finally:
+        context.close()
+
+
+
+
 def test_bot_workspace_keeps_histories_separate(chromium, kova):
     from playwright.sync_api import expect
 

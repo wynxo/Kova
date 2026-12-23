@@ -46,6 +46,30 @@ def test_token_stable_and_private(tmp_path):
         assert (tmp_path / "token").stat().st_mode & 0o777 == 0o600
 
 
+
+def test_image_edit_settings_round_trip_and_default_off(tmp_path):
+    cfg = load_config(tmp_path)
+    assert cfg.images_editing is False
+    assert cfg.images_edit_model == ""
+    cfg.images_server = "https://images.example"
+    cfg.images_editing = True
+    cfg.images_edit_model = "gpt-image-2.6-sunburst"
+    save_config(cfg)
+    again = load_config(tmp_path)
+    assert again.images_server == "https://images.example"
+    assert again.images_editing is True
+    assert again.images_edit_model == "gpt-image-2.6-sunburst"
+
+
+def test_image_editing_requires_an_explicit_boolean(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('[images]\nediting = "true"\nedit_model = "gpt-image-2.6-sunburst"\n')
+    cfg = load_config(tmp_path)
+    assert cfg.images_editing is False
+    assert cfg.images_edit_model == "gpt-image-2.6-sunburst"
+
+
+
 def test_config_file_private(tmp_path):
     load_config(tmp_path)
     if os.name != "nt":

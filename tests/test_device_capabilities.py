@@ -77,6 +77,8 @@ EXPECTED = {
     ("POST", "/images/models/{model_id}/install"): "models:write",
     ("DELETE", "/images/models/{model_id}"): "models:write",
     ("PUT", "/images/active"): "models:write",
+    ("PATCH", "/images/settings"): "models:write",
+    ("POST", "/images/edit"): "chat",
     ("POST", "/images/generate"): "chat",
     ("GET", "/images/gallery"): "chat",
     ("GET", "/images/files/{name}"): "chat",

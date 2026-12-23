@@ -331,6 +331,10 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     assert "const API = '/images'" in script
     assert "API + '/gallery'" in script
     assert "API + '/generate'" in script
+    assert "Square" in script and "Portrait" in script and "Landscape" in script
+    assert "API + '/settings'" in script and "API + '/edit'" in script
+    assert "editorCanvas.toBlob" in script and "new FormData()" in script
+    assert "pointerdown" in script and "pointermove" in script and "markup.png" in script
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "new Function"):
         assert forbidden not in script
     assert "textContent" in script

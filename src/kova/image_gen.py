@@ -68,6 +68,8 @@ MAX_IMAGE_BYTES = 40 * 1024 * 1024
 #: Bound decoder allocations for browser and native previews.
 MAX_IMAGE_DIMENSION = 8192
 MAX_IMAGE_PIXELS = 40_000_000
+MAX_EDIT_PIXELS = 16_777_216
+EDIT_MODELS = ('gpt-image-2.6-sunburst', 'gpt-image-2.6-flare')
 #: JSON/base64 overhead plus a small allowance for response metadata.
 MAX_IMAGE_RESPONSE_BYTES = ((MAX_IMAGE_BYTES + 2) // 3) * 4 + 64 * 1024
 #: The folder inside Kova Files where pictures are saved.
@@ -924,6 +926,7 @@ class ImageGenerationRequest:
     negative_prompt: str | None = None
     operation: Literal["generate", "edit"] = "generate"
     source_image: bytes | None = None
+    markup_image: bytes | None = None
     request_id: str | None = None
 
 
@@ -1035,9 +1038,11 @@ class LocalStableDiffusionBackend:
 class OpenAICompatibleImageBackend:
     """Adapter for the user-configured OpenAI-compatible image server."""
 
-    def __init__(self, url: str, engine: ImageEngine):
+    def __init__(self, url: str, engine: ImageEngine, *, edit_model: str = "", editing_enabled: bool = False):
         self.url = url
         self.engine = engine
+        self.edit_model = edit_model if edit_model in EDIT_MODELS else ""
+        self.editing_enabled = bool(editing_enabled and self.edit_model)
 
     @property
     def capabilities(self) -> ImageBackendCapabilities:
@@ -1049,7 +1054,7 @@ class OpenAICompatibleImageBackend:
             seed=False,
             steps=False,
             negative_prompt=False,
-            image_editing=False,
+            image_editing=self.editing_enabled,
             progress=False,
             cancellation=False,
         )
@@ -1075,7 +1080,48 @@ class OpenAICompatibleImageBackend:
 
     async def edit(self, request: ImageGenerationRequest, *,
                    on_progress: ImageProgressCallback | None = None) -> ImageGenerationResult:
-        raise ImageGenError("The configured image server adapter does not support image editing yet.")
+        if not self.editing_enabled:
+            raise ImageGenError("Enable markup-guided editing for this configured image server in Images settings first.")
+        if request.operation != "edit" or request.source_image is None or request.markup_image is None:
+            raise ImageGenError("An original image and a transparent markup PNG are required for an edit.")
+        if on_progress is not None:
+            raise ImageGenError("The configured image edit endpoint does not report progress.")
+        original_size = _png_dimensions(request.source_image)
+        markup_size = _png_dimensions(request.markup_image)
+        if original_size is None or markup_size is None:
+            raise ImageGenError("The original and markup must both be valid PNG images.")
+        if original_size != markup_size:
+            raise ImageGenError("The transparent markup must have exactly the same dimensions as the original image.")
+        if original_size[0] * original_size[1] > MAX_EDIT_PIXELS:
+            raise ImageGenError("Image edits are limited to 16.7 megapixels by the selected backend.")
+        if request.markup_image[25] not in (4, 6):
+            raise ImageGenError("The markup must be a transparent PNG with an alpha channel.")
+        if len(request.source_image) > MAX_IMAGE_BYTES or len(request.markup_image) > MAX_IMAGE_BYTES:
+            raise ImageGenError("The original or markup image is too large.")
+        async with egress.AsyncClient(
+                transport=self.engine.transport,
+                timeout=httpx.Timeout(GENERATE_TIMEOUT, connect=10)) as client:
+            files = {
+                "image": ("original.png", request.source_image, "image/png"),
+                "markup": ("markup.png", request.markup_image, "image/png"),
+            }
+            data = {
+                "model": self.edit_model,
+                "prompt": request.prompt,
+                "quality": "medium",
+                "size": "auto",
+                "output_format": "png",
+            }
+            async with client.stream("POST", self.url + "/v1/images/edits",
+                                     data=data, files=files) as response:
+                result_data = await _read_image_response(response)
+        dimensions = _png_dimensions(result_data)
+        if dimensions is None:
+            raise ImageGenError("The image edit server returned an invalid PNG.")
+        return ImageGenerationResult(
+            data=result_data, model=self.edit_model, width=dimensions[0],
+            height=dimensions[1], seed=None, steps=None,
+        )
 
     async def cancel(self, request_id: str) -> bool:
         # The OpenAI-compatible generation endpoint does not expose a verified
@@ -1088,13 +1134,17 @@ def select_backend(cfg: Config, engine: ImageEngine) -> ImageBackend:
     """Select the configured backend without probing or changing any destination."""
     url = cfg.images_server.strip().rstrip("/")
     if url:
-        return OpenAICompatibleImageBackend(url, engine)
+        return OpenAICompatibleImageBackend(url, engine, edit_model=cfg.images_edit_model, editing_enabled=cfg.images_editing)
     return LocalStableDiffusionBackend(cfg, engine)
 
 
 def backend_info(cfg: Config, engine: ImageEngine) -> dict:
     """Return the active backend's explicit capability contract for clients."""
-    return select_backend(cfg, engine).capabilities.as_dict()
+    return {
+        **select_backend(cfg, engine).capabilities.as_dict(),
+        "editing_enabled": bool(cfg.images_editing),
+        "edit_model": cfg.images_edit_model,
+    }
 
 
 async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str | None = None,
@@ -1133,6 +1183,60 @@ async def generate(cfg: Config, engine: ImageEngine, prompt: str, *, size: str |
     return await asyncio.to_thread(_save, cfg, result.data, meta)
 
 
+async def edit(cfg: Config, engine: ImageEngine, prompt: str, *, source_name: str,
+               markup: bytes) -> dict:
+    """Apply a markup-guided edit and save a new image without changing its source."""
+    text = _clean_prompt(prompt)
+    original = await asyncio.to_thread(read_image, cfg, source_name)
+    if original is None:
+        raise ImageGenError("The original image is no longer available in the local gallery.")
+    original_size = _png_dimensions(original)
+    markup_size = _png_dimensions(markup)
+    if original_size is None or markup_size is None:
+        raise ImageGenError("The original and markup must both be valid PNG images.")
+    if original_size != markup_size:
+        raise ImageGenError("The transparent markup must have exactly the same dimensions as the original image.")
+    if original_size[0] * original_size[1] > MAX_EDIT_PIXELS:
+        raise ImageGenError("Image edits are limited to 16.7 megapixels.")
+    if len(markup) > MAX_IMAGE_BYTES or markup[25] not in (4, 6):
+        raise ImageGenError("The markup must be a bounded transparent PNG with an alpha channel.")
+    backend = select_backend(cfg, engine)
+    if not backend.capabilities.image_editing:
+        raise ImageGenError("The selected image backend does not support markup-guided editing. Enable a supported edit model in Images settings.")
+    if engine.busy:
+        raise ImageGenError("Kova is already drawing or editing a picture. Wait for it to finish.")
+    request = ImageGenerationRequest(
+        prompt=text, operation="edit", source_image=original, markup_image=markup,
+    )
+    async with engine.lock:
+        engine.busy = True
+        started = time.monotonic()
+        try:
+            result = await backend.edit(request)
+        except egress.LocalOnlyError as exc:
+            raise ImageGenError(str(exc)) from None
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            if isinstance(exc, ImageGenError):
+                raise
+            raise ImageGenError("The image edit server did not answer. Check the configured endpoint and try again.") from None
+        finally:
+            engine.busy = False
+    meta = {
+        "prompt": text,
+        "negative": None,
+        "model": result.model,
+        "width": result.width,
+        "height": result.height,
+        "seed": result.seed,
+        "steps": result.steps,
+        "seconds": round(time.monotonic() - started, 1),
+        "created": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "operation": "edit",
+        "parent": source_name,
+    }
+    return await asyncio.to_thread(_save, cfg, result.data, meta)
+
+
 # ---------------------------------------------------------------------------
 # Gallery
 # ---------------------------------------------------------------------------
@@ -1148,6 +1252,29 @@ def image_path(cfg: Config, name: str) -> Path | None:
     if path.is_symlink() or not path.is_file():
         return None
     return path
+
+def read_image(cfg: Config, name: str) -> bytes | None:
+    """Read one bounded gallery PNG without following symlinks or racing replacement."""
+    path = image_path(cfg, name)
+    if path is None:
+        return None
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_IMAGE_BYTES:
+            return None
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(descriptor, "rb") as handle:
+            opened = os.fstat(handle.fileno())
+            if (not stat.S_ISREG(opened.st_mode)
+                    or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)):
+                return None
+            data = handle.read(MAX_IMAGE_BYTES + 1)
+        if len(data) > MAX_IMAGE_BYTES or _png_dimensions(data) is None:
+            return None
+        return data
+    except OSError:
+        return None
+
 
 
 def _read_gallery_metadata(path: Path) -> dict:
@@ -1167,7 +1294,7 @@ def _read_gallery_metadata(path: Path) -> dict:
         if not isinstance(loaded, dict):
             return {}
         return {key: loaded.get(key) for key in
-                ("prompt", "negative", "model", "width", "height", "seed", "steps", "seconds", "created")}
+                ("prompt", "negative", "model", "width", "height", "seed", "steps", "seconds", "created", "operation", "parent")}
     except (OSError, ValueError, TypeError):
         return {}
 

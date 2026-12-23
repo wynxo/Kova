@@ -44,7 +44,7 @@ CONFIG_SECTION_KEYS = {
     'privacy': frozenset({'secrets', 'local_only'}),
     'local': frozenset({'idle_unload_minutes'}),
     'catalog': frozenset({'url'}),
-    'images': frozenset({'server', 'engine'}),
+    'images': frozenset({'server', 'engine', 'editing', 'edit_model'}),
     'usage': frozenset({'monthly_budget_usd'}),
     'voice': frozenset({'stt', 'tts', 'language', 'max_seconds'}),
     #: Desktop shell options read by the Electron app, not the server.
@@ -245,6 +245,8 @@ class Config:
     #: for Kova to run. Both empty means the managed engine (see kova.image_gen).
     images_server: str = ""
     images_engine: str = ""
+    images_editing: bool = False
+    images_edit_model: str = ""
     #: Warn (never block) once a day when this month's estimated spend passes 80%.
     #: ``0`` means no budget.
     usage_monthly_budget_usd: float = 0.0
@@ -370,6 +372,8 @@ def load_config(home: Path | None = None, *, read_only: bool = False) -> Config:
                  catalog_url=_catalog_url(data.get('catalog')),
                  images_server=_images_value(data.get('images'), 'server'),
                  images_engine=_images_value(data.get('images'), 'engine'),
+                 images_editing=_images_enabled(data.get('images'), 'editing'),
+                 images_edit_model=_images_value(data.get('images'), 'edit_model'),
                  usage_monthly_budget_usd=_budget(data.get('usage')),
                  pricing=parse_pricing(data.get('pricing')),
                  voice_stt=str(voice.get('stt') or 'local'),
@@ -402,6 +406,11 @@ def _images_value(table: Any, key: str) -> str:
         return ''
     value = table.get(key)
     return value.strip() if isinstance(value, str) else ''
+
+
+def _images_enabled(table: Any, key: str) -> bool:
+    """Only an explicit TOML boolean enables a hosted image capability."""
+    return isinstance(table, Mapping) and table.get(key) is True
 
 
 def _catalog_url(table: Any) -> str:
@@ -612,10 +621,12 @@ def save_config(cfg: Config) -> None:
         _put(catalog, 'url', cfg.catalog_url.strip() or _UNSET)
         if not catalog:
             del doc['catalog']
-    if cfg.images_server or cfg.images_engine or 'images' in doc:
+    if cfg.images_server or cfg.images_engine or cfg.images_editing or cfg.images_edit_model or 'images' in doc:
         images = _section(doc, 'images')
         _put(images, 'server', cfg.images_server.strip() or _UNSET)
         _put(images, 'engine', cfg.images_engine.strip() or _UNSET)
+        _put(images, 'editing', True if cfg.images_editing else _UNSET)
+        _put(images, 'edit_model', cfg.images_edit_model.strip() or _UNSET)
         if not images:
             del doc['images']
     if (cfg.voice_stt != 'local' or cfg.voice_tts != 'espeak-ng' or \

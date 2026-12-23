@@ -114,8 +114,22 @@
     stepsLabel.append(node('span', '', 'Steps'), steps);
     advancedFields.append(negativeLabel, seedLabel, stepsLabel);
     advanced.append(advancedSummary, advancedFields);
+    const aspectGroup = node('div', 'images-aspects');
+    aspectGroup.setAttribute('role', 'group');
+    aspectGroup.setAttribute('aria-label', 'Image aspect ratio');
+    let selectedAspect = 'square';
+    const aspectButtons = {};
+    for (const [key, label] of [['square', 'Square'], ['portrait', 'Portrait'], ['landscape', 'Landscape']]) {
+      const item = button(label, 'images-aspect', () => {
+        selectedAspect = key;
+        syncDraw();
+      });
+      item.setAttribute('aria-pressed', String(key === selectedAspect));
+      aspectButtons[key] = item;
+      aspectGroup.append(item);
+    }
     const controls = node('div', 'images-draw-controls');
-    const sizeLabel = node('label', 'images-size-label', 'Size');
+    const sizeLabel = node('label', 'images-size-label', 'Resolution');
     const size = node('select', 'images-size');
     sizeLabel.append(size);
     const generate = button('Generate', 'btn primary', () => void generateImage());
@@ -133,7 +147,75 @@
     });
     cancelInstall.hidden = true;
     progress.append(progressText, progressTrack, cancelInstall);
-    draw.append(drawHead, prompt, controls, advanced, progress);
+    draw.append(drawHead, prompt, aspectGroup, controls, advanced, progress);
+
+    const editingSettings = node('section', 'images-edit-settings');
+    const editingSettingsHead = node('div', 'images-section-head');
+    editingSettingsHead.append(node('h3', '', 'Markup-guided editing'));
+    const editingHelp = node('p', 'images-muted',
+      'Enable this only when the configured image server supports GPT Image markup edits. The original image stays unchanged.');
+    const editingControls = node('div', 'images-edit-settings-controls');
+    const editingEnabledLabel = node('label', 'images-edit-toggle');
+    const editingEnabled = node('input');
+    editingEnabled.type = 'checkbox';
+    editingEnabled.setAttribute('aria-label', 'Enable markup-guided image editing');
+    editingEnabledLabel.append(editingEnabled, node('span', '', 'Enable editing'));
+    const editModelLabel = node('label', 'images-size-label', 'Edit model');
+    const editModel = node('select', 'images-size');
+    for (const [value, label] of [
+      ['gpt-image-2.6-sunburst', 'GPT Image 2.6 · Sunburst (detail)'],
+      ['gpt-image-2.6-flare', 'GPT Image 2.6 · Flare (fast iterations)'],
+    ]) {
+      const option = node('option', '', label);
+      option.value = value;
+      editModel.append(option);
+    }
+    editModelLabel.append(editModel);
+    const saveEditSettings = button('Save edit settings', 'btn quiet small', () => void saveEditingSettings());
+    editingControls.append(editingEnabledLabel, editModelLabel, saveEditSettings);
+    editingSettings.append(editingSettingsHead, editingHelp, editingControls);
+
+    const editor = node('section', 'images-editor');
+    editor.hidden = true;
+    const editorHead = node('div', 'images-section-head');
+    editorHead.append(node('h3', '', 'Mark an area to edit'));
+    const closeEditor = button('Close', 'btn quiet small', () => closeImageEditor());
+    editorHead.append(closeEditor);
+    const editorInstructions = node('p', 'images-muted',
+      'Draw a circle or sketch over the part you want changed. The marks are a separate transparent layer; your original stays untouched.');
+    const editorStage = node('div', 'images-editor-stage');
+    const editorImage = node('img', 'images-editor-image');
+    editorImage.alt = 'Original image being edited';
+    const editorCanvas = node('canvas', 'images-editor-canvas');
+    editorCanvas.setAttribute('aria-label', 'Annotation canvas. Draw over the area you want to change.');
+    editorStage.append(editorImage, editorCanvas);
+    const editorTools = node('div', 'images-editor-tools');
+    const toolLabel = node('label', 'images-size-label', 'Marking tool');
+    const markTool = node('select', 'images-size');
+    for (const [value, label] of [['pen', 'Draw'], ['circle', 'Circle']]) {
+      const option = node('option', '', label);
+      option.value = value;
+      markTool.append(option);
+    }
+    toolLabel.append(markTool);
+    const undoMarks = button('Undo', 'btn quiet small', () => {
+      strokes.pop();
+      repaintMarks();
+    });
+    const clearMarks = button('Clear marks', 'btn quiet small', () => {
+      strokes = [];
+      repaintMarks();
+    });
+    editorTools.append(toolLabel, undoMarks, clearMarks);
+    const editPrompt = node('textarea', 'images-prompt images-edit-prompt');
+    editPrompt.rows = 3;
+    editPrompt.maxLength = 2000;
+    editPrompt.placeholder = 'Describe what to remove or add, and what should stay unchanged…';
+    editPrompt.setAttribute('aria-label', 'Image edit instruction');
+    const editActions = node('div', 'images-editor-actions');
+    const applyEdit = button('Apply edit', 'btn primary', () => void submitImageEdit());
+    editActions.append(applyEdit);
+    editor.append(editorHead, editorInstructions, editorStage, editorTools, editPrompt, editActions);
 
     const modelsSection = node('section', 'images-models-section');
     const modelsHead = node('div', 'images-section-head');
@@ -149,7 +231,7 @@
     const galleryEmpty = node('p', 'images-muted', 'No generated images yet.');
     gallerySection.append(galleryHead, galleryEmpty, galleryGrid);
 
-    root.append(heading, notice, draw, modelsSection, gallerySection);
+    root.append(heading, notice, draw, editingSettings, editor, modelsSection, gallerySection);
 
     let status = null;
     let gallery = [];
@@ -157,6 +239,9 @@
     let installController = null;
     let closed = false;
     let loadVersion = 0;
+    let editingSource = null;
+    let strokes = [];
+    let activeStroke = null;
 
     function setNotice(message, kind) {
       notice.textContent = message || '';
@@ -190,6 +275,13 @@
         (!backendUsesLocalModel() || status.active) && !busy);
     }
 
+    function aspectFor(sizeValue) {
+      const match = /^(\d+)x(\d+)$/.exec(sizeValue || '');
+      if (!match) return null;
+      const width = Number(match[1]), height = Number(match[2]);
+      return width === height ? 'square' : width < height ? 'portrait' : 'landscape';
+    }
+
     function syncDraw() {
       const usesLocalModel = backendUsesLocalModel();
       const supportsSeed = backendSupports('seed', usesLocalModel);
@@ -202,19 +294,52 @@
       negativeLabel.hidden = !supportsNegative;
       advanced.hidden = !status || !(supportsSeed || supportsSteps || supportsNegative);
       generate.disabled = !drawAllowed() || !prompt.value.trim();
-      size.replaceChildren();
       const activeModel = status && status.models && status.models.find(item => item.id === status.active);
       const sizes = usesLocalModel ? (activeModel && activeModel.sizes || []) : SERVER_SIZES;
-      for (const value of [...new Set(sizes)]) {
-        const option = node('option', '', value);
+      const available = [...new Set(sizes)];
+      if (!available.some(value => aspectFor(value) === selectedAspect)) {
+        const previousAspect = aspectFor(size.value);
+        selectedAspect = previousAspect && available.some(value => aspectFor(value) === previousAspect)
+          ? previousAspect : (available.length ? aspectFor(available[0]) : 'square');
+      }
+      for (const [key, item] of Object.entries(aspectButtons)) {
+        const hasSizes = available.some(value => aspectFor(value) === key);
+        item.disabled = !hasSizes || busy;
+        item.setAttribute('aria-pressed', String(key === selectedAspect));
+      }
+      const previousSize = size.value;
+      size.replaceChildren();
+      const choices = available.filter(value => aspectFor(value) === selectedAspect);
+      for (const value of choices) {
+        const option = node('option', '', value.replace('x', ' × '));
         option.value = value;
         size.append(option);
       }
-      size.disabled = busy || !status || !status.engine || !status.engine.ready;
+      if (choices.includes(previousSize)) size.value = previousSize;
+      else if (choices.length) size.value = choices[0];
+      size.disabled = busy || !status || !status.engine || !status.engine.ready || choices.length === 0;
       generate.textContent = busy ? 'Working…' : 'Generate';
+
+      const backend = status && status.backend;
+      const configured = Boolean(status && status.engine && status.engine.source === 'server');
+      editingSettings.hidden = !configured;
+      if (configured && backend) {
+        editingEnabled.checked = Boolean(backend.editing_enabled);
+        const chosen = backend.edit_model;
+        editModel.value = ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'].includes(chosen)
+          ? chosen : 'gpt-image-2.6-sunburst';
+        saveEditSettings.disabled = busy;
+        editingHelp.textContent = backend.remote
+          ? 'The original image, transparent marks, and your instruction will be sent to this remote endpoint. Only enable this for a trusted server.'
+          : 'The original image, transparent marks, and your instruction are sent to the configured loopback server on this computer.';
+      }
+      const canEdit = backendSupports('image_editing', false);
+      editor.hidden = !editingSource;
+      if (!canEdit && editingSource) closeImageEditor();
     }
 
     prompt.addEventListener('input', syncDraw);
+    size.addEventListener('change', () => { selectedAspect = aspectFor(size.value) || selectedAspect; syncDraw(); });
 
     function renderModels() {
       modelsGrid.replaceChildren();
@@ -290,6 +415,9 @@
                       image.model || '', image.created || ''].filter(Boolean).join(' · ');
         info.append(node('p', 'images-muted', meta));
         const actions = node('div', 'images-gallery-actions');
+        if (backendSupports('image_editing', false)) {
+          actions.append(button('Edit', 'btn quiet small', () => beginImageEdit(image)));
+        }
         actions.append(button('Delete', 'btn quiet small', async () => {
           if (!window.confirm('Delete this generated image from the local gallery?')) return;
           try {
@@ -300,6 +428,221 @@
         }));
         card.append(link, info, actions);
         galleryGrid.append(card);
+      }
+    }
+
+    function saveEditingSettings() {
+      if (!status || !status.engine || status.engine.source !== 'server') return;
+      saveEditSettings.disabled = true;
+      void json(API + '/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({enabled: editingEnabled.checked, model: editModel.value}),
+      }).then(result => {
+        if (closed) return;
+        status.backend = result.backend;
+        syncDraw();
+        renderGallery();
+        setNotice(result.backend.capabilities.image_editing
+          ? 'Markup-guided editing is enabled for ' + result.backend.edit_model + '.'
+          : 'Markup-guided editing is off.', 'success');
+      }).catch(error => {
+        if (!closed) setNotice(error.message, 'error');
+      }).finally(() => {
+        saveEditSettings.disabled = false;
+      });
+    }
+
+    function repaintMarks() {
+      const context = editorCanvas.getContext('2d');
+      if (!context || !editorCanvas.width || !editorCanvas.height) return;
+      context.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
+      const color = getComputedStyle(root).getPropertyValue('--status-danger').trim() || 'currentColor';
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(5, Math.min(editorCanvas.width, editorCanvas.height) * 0.008);
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      for (const stroke of strokes) {
+        if (!stroke.points.length) continue;
+        context.beginPath();
+        if (stroke.tool === 'circle' && stroke.points.length > 1) {
+          const first = stroke.points[0], last = stroke.points[stroke.points.length - 1];
+          const left = Math.min(first.x, last.x), top = Math.min(first.y, last.y);
+          const width = Math.abs(last.x - first.x), height = Math.abs(last.y - first.y);
+          context.ellipse(left + width / 2, top + height / 2,
+            Math.max(width / 2, 1), Math.max(height / 2, 1), 0, 0, Math.PI * 2);
+        } else {
+          context.moveTo(stroke.points[0].x, stroke.points[0].y);
+          for (const point of stroke.points.slice(1)) context.lineTo(point.x, point.y);
+          if (stroke.points.length === 1) context.lineTo(stroke.points[0].x + 1, stroke.points[0].y + 1);
+        }
+        context.stroke();
+      }
+      if (activeStroke) {
+        strokes.push(activeStroke);
+        repaintMarksWithoutActive();
+        strokes.pop();
+      }
+      applyEdit.disabled = busy || !editingSource || strokes.length === 0;
+      undoMarks.disabled = strokes.length === 0 || busy;
+      clearMarks.disabled = strokes.length === 0 || busy;
+    }
+
+    function repaintMarksWithoutActive() {
+      const context = editorCanvas.getContext('2d');
+      if (!context) return;
+      const stroke = strokes[strokes.length - 1];
+      if (!stroke || stroke.points.length < 2) return;
+      context.beginPath();
+      if (stroke.tool === 'circle') {
+        const first = stroke.points[0], last = stroke.points[stroke.points.length - 1];
+        const left = Math.min(first.x, last.x), top = Math.min(first.y, last.y);
+        const width = Math.abs(last.x - first.x), height = Math.abs(last.y - first.y);
+        context.ellipse(left + width / 2, top + height / 2,
+          Math.max(width / 2, 1), Math.max(height / 2, 1), 0, 0, Math.PI * 2);
+      } else {
+        context.moveTo(stroke.points[0].x, stroke.points[0].y);
+        for (const point of stroke.points.slice(1)) context.lineTo(point.x, point.y);
+      }
+      context.stroke();
+    }
+
+    function pointOnCanvas(event) {
+      const rect = editorCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      return {
+        x: Math.max(0, Math.min(editorCanvas.width, (event.clientX - rect.left) * editorCanvas.width / rect.width)),
+        y: Math.max(0, Math.min(editorCanvas.height, (event.clientY - rect.top) * editorCanvas.height / rect.height)),
+      };
+    }
+
+    editorCanvas.addEventListener('pointerdown', event => {
+      if (busy || !editingSource || !editorCanvas.width) return;
+      const point = pointOnCanvas(event);
+      if (!point) return;
+      event.preventDefault();
+      editorCanvas.setPointerCapture(event.pointerId);
+      activeStroke = {tool: markTool.value, points: [point]};
+    });
+    editorCanvas.addEventListener('pointermove', event => {
+      if (!activeStroke) return;
+      const point = pointOnCanvas(event);
+      if (!point) return;
+      event.preventDefault();
+      activeStroke.points.push(point);
+      const context = editorCanvas.getContext('2d');
+      if (context) {
+        context.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
+        const color = getComputedStyle(root).getPropertyValue('--status-danger').trim() || 'currentColor';
+        context.strokeStyle = color;
+        context.lineWidth = Math.max(5, Math.min(editorCanvas.width, editorCanvas.height) * 0.008);
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        repaintMarks();
+      }
+    });
+    function finishMark(event) {
+      if (!activeStroke) return;
+      const point = pointOnCanvas(event);
+      if (point) activeStroke.points.push(point);
+      strokes.push(activeStroke);
+      activeStroke = null;
+      repaintMarks();
+    }
+    editorCanvas.addEventListener('pointerup', finishMark);
+    editorCanvas.addEventListener('pointercancel', finishMark);
+    editorCanvas.addEventListener('lostpointercapture', () => {
+      if (activeStroke) {
+        strokes.push(activeStroke);
+        activeStroke = null;
+        repaintMarks();
+      }
+    });
+
+    function beginImageEdit(image) {
+      if (!backendSupports('image_editing', false)) {
+        setNotice('Enable a supported markup-edit model in Images settings before editing.', 'warning');
+        return;
+      }
+      editingSource = image;
+      strokes = [];
+      activeStroke = null;
+      editPrompt.value = '';
+      applyEdit.disabled = true;
+      editor.hidden = false;
+      editorImage.onload = () => {
+        const width = editorImage.naturalWidth, height = editorImage.naturalHeight;
+        if (!width || !height || width * height > 16_777_216) {
+          closeImageEditor();
+          setNotice('This image exceeds the selected edit model’s 16.7 megapixel limit.', 'error');
+          return;
+        }
+        editorStage.style.aspectRatio = width + ' / ' + height;
+        editorCanvas.width = width;
+        editorCanvas.height = height;
+        repaintMarks();
+      };
+      editorImage.onerror = () => {
+        closeImageEditor();
+        setNotice('The original image could not be loaded from the local gallery.', 'error');
+      };
+      editorImage.src = API + '/files/' + encodeURIComponent(image.name);
+      editor.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+    }
+
+    function closeImageEditor() {
+      editingSource = null;
+      strokes = [];
+      activeStroke = null;
+      editor.hidden = true;
+      editorImage.removeAttribute('src');
+      editorCanvas.width = 0;
+      editorCanvas.height = 0;
+      editorStage.style.removeProperty('aspect-ratio');
+      applyEdit.disabled = true;
+    }
+
+    async function submitImageEdit() {
+      if (!editingSource || busy || strokes.length === 0) return;
+      const instruction = editPrompt.value.trim();
+      if (!instruction) {
+        setNotice('Describe what should change inside the marked area and what should stay the same.', 'error');
+        editPrompt.focus();
+        return;
+      }
+      if (instruction.length > 2000) {
+        setNotice('Keep the edit instruction under 2000 characters.', 'error');
+        return;
+      }
+      const sourceName = editingSource.name;
+      busy = true;
+      syncDraw();
+      applyEdit.disabled = true;
+      applyEdit.textContent = 'Preparing…';
+      try {
+        const markupBlob = await new Promise(resolve => editorCanvas.toBlob(resolve, 'image/png'));
+        if (!markupBlob) throw new Error('Kova could not encode the transparent annotation layer.');
+        if (closed) return;
+        const form = new FormData();
+        form.append('source', sourceName);
+        form.append('prompt', instruction);
+        form.append('markup', markupBlob, 'markup.png');
+        applyEdit.textContent = 'Editing…';
+        setNotice('Sending the original image, transparent markup, and instruction to the configured image edit backend.', backendIsRemote() ? 'warning' : '');
+        const row = await json(API + '/edit', {method: 'POST', body: form});
+        if (closed) return;
+        gallery = [row, ...gallery.filter(item => item.name !== row.name)];
+        closeImageEditor();
+        renderGallery();
+        setNotice('Edited image saved as a new gallery item. The original was kept unchanged.', 'success');
+      } catch (error) {
+        if (!closed) setNotice(error.message, 'error');
+      } finally {
+        busy = false;
+        applyEdit.textContent = 'Apply edit';
+        if (!closed) {
+          syncDraw();
+          repaintMarks();
+        }
       }
     }
 
