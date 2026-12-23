@@ -866,6 +866,22 @@ def test_workbench_layout_preview(chromium, kova):
             page = context.new_page()
             open_screen(page, kova, "workbench", "dark")
             expect(page.locator("html")).to_have_attribute("data-shell", "workbench")
+
+            # Explicit chat width preferences must survive the Workbench layout.
+            width_control = page.locator("html")
+            original_width = width_control.get_attribute("data-chat-width")
+            width_control.evaluate("(node) => node.setAttribute('data-chat-width', 'narrow')")
+            narrow_width = width_control.evaluate(
+                "(node) => getComputedStyle(node).getPropertyValue('--column').trim()")
+            assert narrow_width == "600px", f"Workbench ignored Narrow chat width: {narrow_width}"
+            width_control.evaluate("(node) => node.setAttribute('data-chat-width', 'wide')")
+            wide_width = width_control.evaluate(
+                "(node) => getComputedStyle(node).getPropertyValue('--column').trim()")
+            assert wide_width == "1100px", f"Workbench ignored Wide chat width: {wide_width}"
+            if original_width is None:
+                width_control.evaluate("(node) => node.removeAttribute('data-chat-width')")
+            else:
+                width_control.evaluate("(node, value) => node.setAttribute('data-chat-width', value)", original_width)
             if width > 720:
                 expect(page.locator("#sidebar")).to_be_visible()
             else:
@@ -885,7 +901,7 @@ def test_workbench_layout_preview(chromium, kova):
             if width <= 720:
                 page.locator("#menu").click()
             expect(page.locator("#workbench-nav")).to_be_visible()
-            for nav_label in ("Images", "Bots", "Plugins", "Models"):
+            for nav_label in ("Chat", "Images", "Bots", "Plugins", "Models"):
                 expect(page.locator("#workbench-nav")).to_contain_text(nav_label)
             if width <= 720:
                 page.locator("#sidebar-close").click()
@@ -913,6 +929,117 @@ def test_workbench_layout_preview(chromium, kova):
                 horizontal_overflow = page.evaluate(
                     "() => document.documentElement.scrollWidth > window.innerWidth")
                 assert not horizontal_overflow, f"Workbench overflows horizontally at {label} width"
+
+            # Plugins is a directory with a persistent details pane, not a card wall.
+            if width >= 1100:
+                page.locator('#workbench-nav [data-workbench-action="plugins"]').click()
+                plugins = page.locator("#plugins-workspace")
+                expect(plugins).to_be_visible()
+                expect(plugins.locator(".plugins-entry-list").first).to_be_visible(timeout=10_000)
+                entries = plugins.locator(".plugins-entry")
+                expect(entries.first).to_be_visible(timeout=10_000)
+                selected_entry = plugins.get_by_role("button", name="View images")
+                expect(selected_entry).to_be_visible()
+                selected_entry.click()
+                expect(plugins.locator(".plugins-detail")).to_be_visible()
+                expect(plugins.locator(".plugins-detail-head h2")).to_have_text("images")
+                assert "has-selection" in (plugins.locator(".plugins-page-body").get_attribute("class") or "")
+                assert plugins.locator(".plugins-entry-list").first.is_visible()
+                raw = page.screenshot(full_page=False, animations="disabled", caret="hide")
+                with Image.open(BytesIO(raw)) as png:
+                    clean = png.convert("RGB")
+                    clean.info.clear()
+                    clean.save(output / "workbench-plugins-directory.png", format="PNG", optimize=True)
+                plugins.locator(".plugins-back").click()
+                expect(plugins.locator(".plugins-detail")).to_be_hidden()
+                expect(plugins.locator(".plugins-entry-list").first).to_be_visible()
+
+            # The right tool dock is a first-class part of the Workbench shell.
+            if width >= 1100:
+                dock = page.locator("#tool-dock")
+                expect(dock).to_be_visible()
+                for tool_name in ("Browser", "Files", "Activity", "Images"):
+                    expect(dock).to_contain_text(tool_name)
+
+                # Keep the Browser visual deterministic while exercising the real
+                # authenticated UI route, history and text-only reader.
+                page.route("**/browser/search", lambda route: route.fulfill(
+                    status=200,
+                    json={"results": [{
+                        "title": "Kova right-side tools reference",
+                        "url": "https://example.com/kova-tools",
+                        "snippet": "A test page for the integrated Browser workspace.",
+                    }]},
+                ))
+                page.route("**/browser/open", lambda route: route.fulfill(
+                    status=200,
+                    json={
+                        "url": "https://example.com/kova-tools",
+                        "title": "Example · Kova tools",
+                        "text": "Browser content stays beside the conversation. Remote scripts never execute.",
+                    },
+                ))
+                dock.locator('[data-tool="browser"]').click()
+                panel = page.locator("#side-panel")
+                expect(panel).to_be_visible()
+                browser = panel.locator(".browser-workspace")
+                expect(browser).to_be_visible()
+                address = browser.locator(".browser-address")
+                address.fill("Kova right-side tools")
+                address.press("Enter")
+                expect(browser.locator(".browser-result-title")).to_have_text(
+                    "Kova right-side tools reference", timeout=10_000)
+                expect(browser.locator('a[href^="http"]')).to_have_count(0)
+                browser.get_by_role("button", name="Read here").click()
+                expect(browser.locator(".browser-page-text")).to_contain_text(
+                    "Browser content stays beside the conversation.")
+                expect(browser.get_by_role("button", name="Back")).to_be_enabled()
+                screenshot = page.screenshot(full_page=False, animations="disabled", caret="hide")
+                with Image.open(BytesIO(screenshot)) as png:
+                    clean = png.convert("RGB")
+                    clean.info.clear()
+                    clean.save(output / "workbench-tools-desktop.png", format="PNG", optimize=True)
+                browser.get_by_role("button", name="Back").click()
+                expect(browser.locator(".browser-result-title")).to_be_visible()
+                browser.get_by_role("button", name="Forward").click()
+                expect(browser.locator(".browser-page-text")).to_be_visible()
+
+                # With the Browser side panel open, the main Plugins workspace is
+                # narrow even on a wide monitor. The inspector must stack instead
+                # of squeezing into an unusable second column.
+                directory = page.locator("#plugins-workspace")
+                directory.locator(".plugins-entry").first.click()
+                expect(directory.locator(".plugins-detail")).to_be_visible()
+                columns = directory.locator(".plugins-page-body").evaluate(
+                    "node => getComputedStyle(node).gridTemplateColumns")
+                assert len(columns.split()) == 1, f"Plugins inspector did not stack in a narrow pane: {columns}"
+                detail_bounds = directory.locator(".plugins-detail").bounding_box()
+                list_bounds = directory.locator(".plugins-content").bounding_box()
+                assert detail_bounds and list_bounds and detail_bounds["y"] < list_bounds["y"], (
+                    "Selected plugin details must appear before the long catalog in a narrow workspace"
+                )
+                masthead_bounds = directory.locator(".plugins-masthead").bounding_box()
+                assert masthead_bounds and masthead_bounds["y"] >= 0, (
+                    "Selecting a plugin must not scroll the Plugins heading out of view"
+                )
+                no_directory_overflow = directory.evaluate(
+                    "node => node.scrollWidth <= node.clientWidth")
+                assert no_directory_overflow, "Plugins overflowed beside the Browser panel"
+                screenshot = page.screenshot(full_page=False, animations="disabled", caret="hide")
+                with Image.open(BytesIO(screenshot)) as png:
+                    clean = png.convert("RGB")
+                    clean.info.clear()
+                    clean.save(output / "workbench-plugins-in-browser-pane.png", format="PNG", optimize=True)
+                horizontal_overflow = page.evaluate(
+                    "() => document.documentElement.scrollWidth > window.innerWidth")
+                assert not horizontal_overflow, "Workbench dock and Browser panel overflow the desktop viewport"
+            else:
+                tools_toggle = page.locator(".tool-dock-toggle")
+                expect(tools_toggle).to_be_visible()
+                tools_toggle.click()
+                expect(page.locator("#side-panel .browser-workspace")).to_be_visible()
+                page.locator("#side-panel .side-panel-close").click()
+                expect(page.locator("#side-panel")).to_be_hidden()
 
             # The Bots shortcut switches the actual app surface; it is not a mock control.
             if width <= 720:
