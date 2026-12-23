@@ -313,9 +313,11 @@ def test_capture_live_images_workspace(chromium, kova):
     image.save(output, format="PNG", optimize=True)
 
 
-def test_capture_live_marketplace(chromium, kova):
-    """Save a real browser capture of the authenticated plugin marketplace for CI artifacts."""
+
+def test_capture_live_plugins_workspace(chromium, kova):
+    """Save a real browser capture of the first-class Plugins workspace for CI artifacts."""
     from PIL import Image
+    from playwright.sync_api import expect
 
     context = chromium.new_context(
         viewport={"width": 1600, "height": 1000},
@@ -328,38 +330,28 @@ def test_capture_live_marketplace(chromium, kova):
     )
     try:
         page = context.new_page()
-        open_screen(page, kova, "start", "dark")
-        page.evaluate(
-            "() => document.getElementById('open-marketplace')?.click()"
-        )
-        marketplace = page.get_by_role("dialog", name="Plugin marketplace")
-        marketplace.wait_for(state="visible", timeout=15_000)
-        marketplace.locator(".ext-list .panel-item").first.wait_for(
-            state="visible", timeout=15_000
-        )
-        page.wait_for_function(
-            """() => {
-                const footer = document.querySelector(
-                    'dialog[aria-label="Plugin marketplace"] .ext-source'
-                );
-                return footer && footer.textContent.trim().length > 0;
-            }""",
-            timeout=15_000,
-        )
+        open_screen(page, kova, "workbench", "dark")
+        expect(page.locator("#workbench-nav")).to_contain_text("Plugins")
+        page.wait_for_function("() => Boolean(window.KovaPlugins?.open)")
+        page.evaluate("() => window.KovaPlugins.open('discover')")
+        workspace = page.locator("#plugins-workspace")
+        workspace.wait_for(state="visible", timeout=15_000)
+        page.locator('#workbench-nav [data-workbench-action="plugins"]').wait_for(state="visible", timeout=15_000)
+        expect(page.locator('#workbench-nav [data-workbench-action="plugins"]')).to_have_attribute("aria-current", "page")
+        page.locator(".plugins-entry").first.wait_for(state="visible", timeout=15_000)
         page.evaluate("() => document.fonts.ready")
         page.mouse.move(-1, -1)
         screenshot = page.screenshot(animations="disabled", caret="hide")
     finally:
         context.close()
 
-    output = ARTIFACTS / "live-kova" / "marketplace-workspace.png"
+    output = ARTIFACTS / "live-kova" / "plugins-workspace.png"
     output.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(BytesIO(screenshot)) as png:
         image = png.convert("RGB")
     assert image.size == (1600, 1000), f"Expected full app viewport, got {image.size}"
     image.info.clear()
     image.save(output, format="PNG", optimize=True)
-
 
 def test_bot_workspace_keeps_histories_separate(chromium, kova):
     from playwright.sync_api import expect
@@ -893,7 +885,7 @@ def test_workbench_layout_preview(chromium, kova):
             if width <= 720:
                 page.locator("#menu").click()
             expect(page.locator("#workbench-nav")).to_be_visible()
-            for nav_label in ("Images", "Bots", "Extensions", "Models"):
+            for nav_label in ("Images", "Bots", "Plugins", "Models"):
                 expect(page.locator("#workbench-nav")).to_contain_text(nav_label)
             if width <= 720:
                 page.locator("#sidebar-close").click()

@@ -339,8 +339,7 @@ def test_browser_images_workspace_uses_authenticated_routes_and_safe_rendering()
     assert "event.type === 'done'" in script
     assert "event.type === 'done' && event.model === model.id" in script
     assert "Configured image server" in script
-    assert "selected remote image backend" in script
-    assert "generated files are saved in the local gallery" in script
+    assert "may be on another computer" in script
     assert "var(--" in css
     assert "--status-error" not in css and "--radius-full" not in css
     assert COLOUR_LITERAL.findall(without_comments(css)) == [], "Images CSS must use design tokens only"
@@ -367,8 +366,26 @@ def test_app_routes_live_file_edit_events_to_tool_cards() -> None:
     assert "Writing " in cards and "Saved " in cards and "Write failed: " in cards
 
 
-def test_workbench_has_a_distinct_marketplace_navigation_action() -> None:
+def test_workbench_has_one_first_class_plugins_navigation_action() -> None:
     workbench = (ASSETS / "workbench.js").read_text(encoding="utf-8")
-    assert 'data-workbench-action="marketplace"' in workbench
-    assert "marketplace: 'open-marketplace'" in workbench
-    assert "getElementById('open-marketplace')" in workbench
+    assert 'data-workbench-action="plugins"' in workbench
+    assert "plugins: 'open-marketplace'" in workbench
+    assert "extensions: 'open-extensions'" not in workbench
+    assert "marketplace: 'open-marketplace'" not in workbench
+
+
+def test_plugins_workspace_is_a_packaged_first_class_screen() -> None:
+    html = INDEX.read_text(encoding="utf-8")
+    worker = (ASSETS / "sw.js").read_text(encoding="utf-8")
+    script = (ASSETS / "plugins-workspace.js").read_text(encoding="utf-8")
+    css = (ASSETS / "plugins-workspace.css").read_text(encoding="utf-8")
+    assert 'id="open-marketplace"' in html and 'id="open-extensions"' in html
+    assert "plugins-workspace.js" in html and "plugins-workspace.css" in html
+    assert html.index("app.js") < html.index("plugins-workspace.js")
+    assert "/app/assets/plugins-workspace.js" in worker
+    assert "/app/assets/plugins-workspace.css" in worker
+    assert "KovaPlugins" in script and "aria-selected" in script
+    assert "POST" in script and "/catalog/" in script and "/install" in script
+    assert "innerHTML" not in script and "insertAdjacentHTML" not in script
+    assert "var(--" in css
+    assert COLOUR_LITERAL.findall(without_comments(css)) == []

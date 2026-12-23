@@ -1,4 +1,4 @@
-name: Live Kova screenshot
+name: Live Kova workspace screenshots
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
         run: >-
           uv run --locked --group visual pytest -q -m visual
           tests/visual/test_snapshots.py::test_capture_live_images_workspace
-          tests/visual/test_snapshots.py::test_capture_live_marketplace
+          tests/visual/test_snapshots.py::test_capture_live_plugins_workspace
 
       - name: Upload full-window screenshot
         if: always()

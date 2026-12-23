@@ -2424,7 +2424,7 @@
       ['open-settings', 'Settings', 'Every setting, in one place', 'preferences options configure'],
       ['open-memory', 'Memory', 'Browse and search remembered notes', 'notes recall remember'],
       ['open-reminders', 'Reminders', 'Everything scheduled to remind you', 'alarms schedule'],
-      ['open-extensions', 'Extensions', 'Installed plugins and skills', 'plugins skills add-ons'],
+      ['open-extensions', 'Plugins', 'Installed plugins and skills', 'plugins skills add-ons'],
       ['open-privacy', 'Privacy', 'What left this computer, and Local only', 'report local only network'],
       ['open-mcp', 'MCP servers', 'Tools from Model Context Protocol servers', 'mcp tools servers'],
       ['open-sounds', 'Sounds', 'Quiet cues for replies and reminders', 'sound audio cue volume chime'],
@@ -2462,7 +2462,7 @@
       });
     }
     for (const plugin of palettePlugins) {
-      add('Extensions', {
+      add('Plugins', {
         title: `${plugin.enabled ? 'Turn off' : 'Turn on'} extension: ${plugin.name}`,
         hint: [plugin.enabled ? 'On' : 'Off', plugin.version ? `v${plugin.version}` : '', plugin.description || ''].filter(Boolean).join(' · '),
         keywords: `extension plugin add-on ${plugin.name} enable disable switch`,
@@ -3917,7 +3917,7 @@
           yes.disabled = true; no.disabled = true; yes.textContent = 'Installing…';
           try {
             const done = await json('/extensions/install', write('POST', {ticket: preview.ticket, upgrade}));
-            toastSuccess(preview.bot ? `Installed ${done.installed}. Chat with @${preview.bot.handle} in Kova Bots.` : `Installed ${done.installed}.`, 'Extensions');
+            toastSuccess(preview.bot ? `Installed ${done.installed}. Chat with @${preview.bot.handle} in Kova Bots.` : `Installed ${done.installed}.`, 'Plugins');
             if (preview.bot) bots?.refresh();
             await refresh();
           }
@@ -3946,7 +3946,7 @@
         const shownSkills = data.skills.filter(skill => matches(skill.name, skill.description, skill.origin, skill.plugin));
         if (shownPlugins.length) { heading('Plugins'); shownPlugins.forEach(renderPlugin); }
         if (shownSkills.length) { heading('Skills'); shownSkills.forEach(renderSkill); }
-        if (!shownPlugins.length && !shownSkills.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'Nothing installed yet. Browse the Marketplace to discover your first extension.'));
+        if (!shownPlugins.length && !shownSkills.length) list.append(el('p', 'panel-empty', filtered ? 'Nothing matches that search.' : 'Nothing installed yet. Browse Plugins to discover your first capability.'));
         footer.textContent = 'Skills learned by Kova live in your skills folder; plugin skills go with their plugin.';
         return;
       }

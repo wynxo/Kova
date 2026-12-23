@@ -434,7 +434,7 @@
       progressText.textContent = 'Generating image…';
       progressFill.style.width = '0%';
       setNotice(backendIsRemote()
-        ? 'Sending this prompt to the selected remote image backend. The generated file is saved in your local gallery.'
+        ? 'Sending this prompt to the selected remote image backend, which may be on another computer. The generated file is saved in your local gallery.'
         : backendUsesLocalModel()
           ? 'Generating locally on this computer. Prompts and pictures stay local.'
           : 'Sending this prompt to a configured loopback image backend. The generated file is saved locally.');
