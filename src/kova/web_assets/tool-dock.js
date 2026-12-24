@@ -392,8 +392,8 @@
   function select(name) {
     const action = actions[name];
     if (!action) return;
-    for (const [key, node] of entries) node.setAttribute('aria-pressed', String(key === name));
     action();
+    syncPanel();
   }
   for (const [name, glyph, title] of names) {
     const item = button('', 'tool-dock-item', () => select(name));
@@ -422,13 +422,18 @@
 
   const syncPanel = () => {
     const open = document.body.classList.contains('panel-open');
+    for (const [key, node] of entries) {
+      const active = open && window.KovaPanel?.isActive?.('dock:' + key) === true;
+      node.setAttribute('aria-pressed', String(active));
+    }
     toolsToggle.setAttribute('aria-expanded', String(open));
-    toolsToggle.setAttribute('aria-label', open ? 'Close tools' : 'Open tools');
-    toolsToggle.title = open ? 'Close tools' : 'Open tools';
+    toolsToggle.setAttribute('aria-label', open ? 'Close panel' : 'Open tools');
+    toolsToggle.title = open ? 'Close panel' : 'Open tools';
   };
   if (typeof MutationObserver === 'function') {
     new MutationObserver(syncPanel).observe(document.body, {attributes: true, attributeFilter: ['class']});
   }
+  document.body.addEventListener('kova-panel-change', syncPanel);
   syncPanel();
 
   rail.addEventListener('keydown', event => {

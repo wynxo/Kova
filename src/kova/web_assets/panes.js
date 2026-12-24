@@ -11,11 +11,13 @@
 //   window.KovaPanel.close()            hide the panel (its tabs stay); focus goes back
 //   window.KovaPanel.toggle()           hide it, or show it again with its tabs
 //   window.KovaPanel.closeTab(key)
-//   window.KovaPanel.isOpen()
+//   window.KovaPanel.isOpen() / isActive(key)
 //   window.KovaPanes.focusNext() / focusPrevious()   move focus between panes
 //
 // A tab can be popped out into its own window and docked back. Widths are
-// remembered per device in localStorage. The limits come from the --pane-*
+// The body emits `kova-panel-change` whenever the active side-panel tab changes.
+//
+// Widths are remembered per device in localStorage. The limits come from the --pane-*
 // properties in panes.css, so CSS and JS cannot disagree. On phone widths
 // there are no splitters and the panel is a full-screen sheet.
 (function () {
@@ -250,6 +252,8 @@
     tab.button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     if (focusTab) tab.button.focus();
     call(tab.onSelect);
+    // Other workspaces need to know when the active tab changes.
+    body.dispatchEvent(new Event('kova-panel-change'));
   }
 
   function show() {
@@ -612,6 +616,7 @@
     toggle: togglePanel,
     closeTab: (key) => closeTab(tabs.find((item) => item.key === key) || popped.find((item) => item.key === key), false),
     isOpen: () => !panel.hidden,
+    isActive: (key) => Boolean(active && active.key === key),
     tabCount: () => tabs.length,
   };
   window.KovaPanes = {
