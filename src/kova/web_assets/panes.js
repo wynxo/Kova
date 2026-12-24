@@ -76,7 +76,7 @@
       const min = cssPx(pane.minProperty, 200);
       const cap = cssPx(pane.maxProperty, 480);
       // Leave the conversation its minimum, given whatever the other pane takes.
-      const room = window.innerWidth - pane.other() - cssPx('--pane-chat-min', 360);
+      const room = window.innerWidth - pane.other() - cssPx('--pane-tools-w', 0) - cssPx('--pane-chat-min', 360);
       return { min, cap, max: Math.max(min, Math.min(cap, room)) };
     }
     function fit() {
