@@ -59,7 +59,7 @@
     copy.append(make('p', 'tool-workspace-eyebrow', 'Web reader'));
     copy.append(make('h2', 'tool-workspace-title', 'Browser'));
     copy.append(make('p', 'tool-workspace-description',
-      'Search the public web or read a page beside your conversation.'));
+      'Search queries are sent to DuckDuckGo; Kova fetches pages as readable text.'));
     const privacy = make('span', 'tool-workspace-mode', 'Read only');
     heading.append(copy, privacy);
 
