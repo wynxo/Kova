@@ -389,6 +389,7 @@
     ['images', 'image', 'Images'],
   ];
   const entries = new Map();
+  const PANEL_KEYS = {images: 'images-workspace'};
   function select(name) {
     const action = actions[name];
     if (!action) return;
@@ -423,7 +424,8 @@
   const syncPanel = () => {
     const open = document.body.classList.contains('panel-open');
     for (const [key, node] of entries) {
-      const active = open && window.KovaPanel?.isActive?.('dock:' + key) === true;
+      const panelKey = PANEL_KEYS[key] || 'dock:' + key;
+      const active = open && window.KovaPanel?.isActive?.(panelKey) === true;
       node.setAttribute('aria-pressed', String(active));
     }
     toolsToggle.setAttribute('aria-expanded', String(open));

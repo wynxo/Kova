@@ -188,6 +188,7 @@ test('tool rail pressed state follows side-panel visibility', () => {
       isActive(key) { return activeKey === key; },
     },
   };
+  window.KovaImages = {open() { window.KovaPanel.open({key: 'images-workspace'}); }};
   const sandbox = {
     document, window, MutationObserver,
     fetch: async () => ({ok: true, json: async () => ({paths: []})}),
@@ -220,6 +221,15 @@ test('tool rail pressed state follows side-panel visibility', () => {
   window.KovaToolDock.open('browser');
   assert.equal(browser.getAttribute('aria-pressed'), 'true');
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+
+  window.KovaToolDock.open('images');
+  const images = items.find(item => item.dataset.tool === 'images');
+  assert.equal(images.getAttribute('aria-pressed'), 'true',
+    'the Images workspace uses its own stable panel key');
+  assert.equal(browser.getAttribute('aria-pressed'), 'false');
+
+  window.KovaToolDock.open('browser');
+  assert.equal(browser.getAttribute('aria-pressed'), 'true');
 
   // A different panel tab can replace the active dock workspace without
   // closing the side panel; the dock must stop claiming Browser is selected.

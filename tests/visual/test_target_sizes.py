@@ -805,6 +805,11 @@ def test_workbench_tool_dock_follows_panel_selection_and_keyboard_focus(chromium
         expect(browser).to_have_attribute("aria-pressed", "false")
         assert_visible_focus(browser)
 
+        # Images has a dedicated side-panel key rather than a dock: tool key.
+        images.click()
+        expect(images).to_have_attribute("aria-pressed", "true")
+        expect(browser).to_have_attribute("aria-pressed", "false")
+
 
 def test_mobile_tools_toggle_opens_accessible_panel_sheet(chromium, kova):
     """The compact Tools control opens a modal sheet and restores keyboard focus."""
