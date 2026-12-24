@@ -63,6 +63,38 @@ function findByClass(root, name) {
 
 function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
+test('Browser discloses its search destination', () => {
+  const body = new Element('body');
+  const topbar = new Element('header');
+  let openedPanel;
+  const document = {
+    body,
+    documentElement: {dataset: {shell: 'workbench'}},
+    createElement: tag => new Element(tag),
+    querySelector: selector => selector === '.topbar' ? topbar : null,
+    getElementById: () => null,
+  };
+  const window = {
+    KovaPanel: {
+      open(options) {
+        openedPanel = options;
+        options.onSelect?.();
+      },
+    },
+  };
+  const sandbox = {
+    document, window, fetch: async () => ({ok: true, json: async () => ({})}),
+    encodeURIComponent, setTimeout, clearTimeout,
+  };
+  const source = fs.readFileSync(path.join(__dirname, '../web_assets/tool-dock.js'), 'utf8');
+  vm.runInNewContext(source, sandbox);
+  window.KovaToolDock.actions.browser();
+
+  assert.ok(openedPanel?.node, 'the Browser workspace opens in the side panel');
+  assert.match(openedPanel.node.textContent, /Search queries are sent to DuckDuckGo/);
+  assert.match(openedPanel.node.textContent, /Kova fetches pages as readable text/);
+});
+
 test('file search runs the latest query queued during an in-flight request', async () => {
   const requests = [];
   let resolveInitial;
