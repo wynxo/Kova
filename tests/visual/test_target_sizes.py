@@ -750,3 +750,96 @@ def test_scanner_reports_a_deliberately_small_control(chromium, kova):
         assert any("#tiny-target" in problem for problem in problems), problems
     finally:
         context.close()
+
+
+def test_workbench_tool_dock_follows_panel_selection_and_keyboard_focus(chromium, kova):
+    """The right dock stays truthful as users switch tabs and operate it by keyboard."""
+    from playwright.sync_api import expect
+
+    with chromium.new_context(viewport={"width": 1280, "height": 900},
+                              reduced_motion="reduce", service_workers="block") as context:
+        page = context.new_page()
+        open_app(page, kova)
+        dock = page.locator("#tool-dock")
+        expect(dock).to_be_visible()
+
+        browser = dock.locator('[data-tool="browser"]')
+        files = dock.locator('[data-tool="files"]')
+        activity = dock.locator('[data-tool="activity"]')
+        images = dock.locator('[data-tool="images"]')
+        assert dock.locator(".tool-dock-item").count() == 4
+
+        # The dock exposes all four actions as keyboard-operable controls.
+        browser.focus()
+        page.keyboard.press("ArrowDown")
+        expect(files).to_be_focused()
+        page.keyboard.press("ArrowUp")
+        expect(browser).to_be_focused()
+        page.keyboard.press("End")
+        expect(images).to_be_focused()
+        page.keyboard.press("Home")
+        expect(browser).to_be_focused()
+        assert_visible_focus(browser)
+
+        expect(browser).to_have_attribute("aria-pressed", "false")
+        browser.click()
+        expect(browser).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#side-panel")).to_be_visible()
+
+        # Opening a different panel tab must clear the dock's selected state,
+        # even though the shared side panel itself remains open.
+        page.evaluate("""() => window.KovaPanel.open({
+            key: 'visual-artifact',
+            title: 'Artifact',
+            text: 'A preview beside the conversation.',
+        })""")
+        expect(browser).to_have_attribute("aria-pressed", "false")
+        for selector in ('browser', 'files', 'activity', 'images'):
+            expect(dock.locator(f'[data-tool="{selector}"]')).to_have_attribute(
+                "aria-pressed", "false")
+
+        browser.click()
+        expect(browser).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("Escape")
+        expect(page.locator("#side-panel")).to_be_hidden()
+        expect(browser).to_have_attribute("aria-pressed", "false")
+        assert_visible_focus(browser)
+
+        # Images has a dedicated side-panel key rather than a dock: tool key.
+        images.click()
+        expect(images).to_have_attribute("aria-pressed", "true")
+        expect(browser).to_have_attribute("aria-pressed", "false")
+
+
+def test_mobile_tools_toggle_opens_accessible_panel_sheet(chromium, kova):
+    """The compact Tools control opens a modal sheet and restores keyboard focus."""
+    from playwright.sync_api import expect
+
+    with chromium.new_context(viewport={"width": 390, "height": 844},
+                              reduced_motion="reduce", service_workers="block") as context:
+        page = context.new_page()
+        open_app(page, kova)
+        toggle = page.locator(".tool-dock-toggle")
+        expect(toggle).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+
+        toggle.focus()
+        page.keyboard.press("Enter")
+        panel = page.locator("#side-panel")
+        expect(panel).to_be_visible()
+        expect(panel).to_have_attribute("role", "dialog")
+        expect(panel).to_have_attribute("aria-modal", "true")
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(toggle).to_have_attribute("aria-label", "Close panel")
+        expect(page.locator("main")).to_have_attribute("inert", "")
+        expect(page.locator("#sidebar")).to_have_attribute("inert", "")
+        expect(panel.locator("[role='tabpanel']:visible")).to_be_focused()
+        problems = scan(page, 44, "mobile Tools panel")
+        assert not problems, (
+            "mobile Tools panel has undersized touch targets\\n" + "\\n".join(problems))
+
+        page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        expect(toggle).to_have_attribute("aria-label", "Open tools")
+        assert_visible_focus(toggle)

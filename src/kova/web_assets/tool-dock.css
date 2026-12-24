@@ -326,7 +326,19 @@ html[data-shell="workbench"] .tool-dock-toggle .icon { width:var(--space-4); hei
 }
 @media (max-width:720px) {
   .tool-workspace { padding:var(--space-4); gap:var(--space-4); }
-  .browser-nav-button { min-width:var(--space-8); }
+  html[data-shell="workbench"] .tool-dock-toggle {
+    min-width:var(--space-12);
+    height:var(--space-12);
+  }
+  .tool-workspace :is(button, input, select, textarea) {
+    min-height:var(--space-12);
+  }
+  .tool-workspace button { min-width:var(--space-12); }
+  .browser-nav-button {
+    min-width:var(--space-12);
+    height:var(--space-12);
+  }
+  .browser-address, .files-search { height:var(--space-12); }
   .tool-workspace-heading { align-items:flex-start; }
 }
 @media (prefers-reduced-motion:reduce) {
